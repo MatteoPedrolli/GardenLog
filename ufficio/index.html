@@ -766,6 +766,16 @@ details.gruppo-chiusi .dentro-gruppo { padding-left: 14px; }
 .voce-stato.attiva { border-color: var(--inchiostro-tenue); background: var(--foglio); }
 /* Le quattro schede dei preventivi stanno in fila, non in colonna come quelle
    dell'archivio: lì accanto c'è l'elenco, qui sopra. */
+/* Una bozza nell'elenco: a sinistra chi è e a che punto, a destra cosa le manca
+   prima di partire. La pagina è larga, e quello spazio stava vuoto. */
+.scheda.con-cosa-manca { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 42%); gap: 16px; align-items: start; }
+.scheda.con-cosa-manca .corpo-scheda { min-width: 0; }
+textarea.cosa-manca { min-height: 54px; font-size: 0.9rem; cursor: text; resize: vertical;
+  background: var(--cream); border: 1px dashed var(--bordo-voce); }
+textarea.cosa-manca:focus { background: var(--white); border-style: solid; }
+@media (max-width: 760px) { .scheda.con-cosa-manca { grid-template-columns: 1fr; } }
+.cosa-manca-preventivo { margin: 0 0 12px; }
+.cosa-manca-preventivo textarea { margin-top: 4px; font-size: 0.92rem; background: var(--cream); border: 1px dashed var(--bordo-voce); }
 .gruppi-preventivi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 6px 0 14px; }
 .stato-nome { font-size: 0.9rem; font-weight: 500; }
 .stato-conta { font-size: 0.8rem; color: var(--text-light); }
@@ -2725,6 +2735,15 @@ function riassuntoRicontrolla() {
 // non si legge, e quello che non si legge tanto vale non scriverlo.
 const NOVITA = [
   {
+    versione: '2026-12-02',
+    data: '2026-12-02',
+    titolo: 'Preventivi: cosa manca, accanto a ogni bozza',
+    righe: [
+      'Fra i **preventivi aperti**, a destra di ogni bozza c\'è una casella **«Cosa manca prima di mandarlo»**: si scrive lì, senza aprire il preventivo, e si salva da sola.',
+      'Aprendo il preventivo la stessa nota sta **in cima**, da svuotare quando è fatto. Sul foglio per il cliente non va.',
+    ],
+  },
+  {
     versione: '2026-11-27',
     data: '2026-11-27',
     titolo: 'Preventivo: voci più chiare, da trascinare',
@@ -4286,6 +4305,8 @@ function costruisciPreventivo(rilievo, precedente) {
     // rimette. Si riprendono dal menù «+ Aggiungi», fra quelle tolte.
     tolte: (precedente && Array.isArray(precedente.tolte)) ? precedente.tolte : [],
     note: (precedente && precedente.note) || '',
+    // Cosa manca prima di mandarlo: un promemoria dell'ufficio, che sul foglio non va.
+    cosaManca: (precedente && precedente.cosaManca) || '',
     // Quello che l'ufficio ha scritto sul preventivo e il rilievo non sa: le note
     // per il cantiere e le versioni già mandate al cliente. Rifacendolo da un
     // rilievo corretto non devono sparire.
@@ -5888,7 +5909,7 @@ function mostraFrasi(si) {
   try { localStorage.setItem(CHIAVE_FRASI_A_VISTA, si ? 'si' : 'no'); } catch (e) { /* si richiede la prossima volta */ }
   const el = document.querySelector('#pagina-preventivo .preventivo-con-frasi');
   if (el) el.classList.toggle('senza-frasi', !si);
-  document.querySelectorAll('#pagina-preventivo textarea.descrizione-riga').forEach(allargaDescrizione);
+  document.querySelectorAll('#pagina-preventivo textarea.descrizione-riga, #cosa-manca-aperto').forEach(allargaDescrizione);
 }
 
 // ── GLI STRUMENTI, SOTTO LE FRASI ──
@@ -6100,6 +6121,12 @@ function disegnaPreventivo() {
       perValore(d.daRilievo.note) + '</div>';
   }
 
+  // Lo stesso promemoria della casella accanto alla bozza nell'elenco: aprendo il
+  // preventivo per finirlo è la prima cosa da rileggere, e da svuotare quando è fatto.
+  html += '<div class="cosa-manca-preventivo"><label class="etichetta-gruppo" for="cosa-manca-aperto">Cosa manca prima di mandarlo</label>' +
+    '<textarea id="cosa-manca-aperto" rows="1" placeholder="Niente: si può mandare" ' +
+      'oninput="PREVENTIVO.doc.cosaManca = this.value; allargaDescrizione(this)">' + perValore(d.cosaManca || '') + '</textarea></div>';
+
   html += '<div id="da-confermare" class="avvertenza" style="display:none"></div>';
 
   html += '<table class="elenco tabella-voci"><thead><tr>' +
@@ -6201,7 +6228,7 @@ function disegnaPreventivo() {
     '<div class="barra-preventivo" id="barra-preventivo"></div></div>' +
     '<aside class="colonna-laterale"><div class="pannello-frasi" id="pannello-frasi">' + pannelloFrasi() + '</div>' +
     '<div class="pannello-strumenti" id="pannello-strumenti">' + pannelloStrumenti() + '</div></aside></div>';
-  document.querySelectorAll('#pagina-preventivo textarea.descrizione-riga').forEach(allargaDescrizione);
+  document.querySelectorAll('#pagina-preventivo textarea.descrizione-riga, #cosa-manca-aperto').forEach(allargaDescrizione);
   segnaRigaFrasi();
   aggiornaCodaPreventivo();
   // La prima volta si fotografa com'è nato: da lì in poi ogni differenza è una
@@ -6271,7 +6298,10 @@ function salvaPreventivoOra() {
 window.addEventListener('beforeunload', e => {
   const preventivo = PREVENTIVO && PREVENTIVO.daSalvare;
   const conto = typeof LAVORO !== 'undefined' && LAVORO && LAVORO.daSalvare;
-  if (!preventivo && !conto) return;
+  // Una nota «cosa manca» scritta nell'elenco e non ancora arrivata nel file.
+  const note = Object.keys(TIMER_COSA_MANCA);
+  note.forEach(id => { const p = PREVENTIVI.find(x => x.doc.id === id); scriviCosaManca(id, p ? p.doc.cosaManca || '' : '', true); });
+  if (!preventivo && !conto && !note.length) return;
   if (preventivo) salvaPreventivoDaSolo(PREVENTIVO);
   if (conto) salvaSubito();
   e.preventDefault();
@@ -6978,6 +7008,29 @@ function costruisciFoglioPreventivo(d) {
   return html;
 }
 
+// La casella accanto a una bozza scrive nel file del preventivo un momento dopo
+// l'ultimo tasto, e subito uscendo dalla casella: senza rileggere la cartella né
+// ridisegnare l'elenco, o il campo sparirebbe da sotto le dita. Le scritture dello
+// stesso file le mette in fila scriviPreventivo().
+const TIMER_COSA_MANCA = {};
+function scriviCosaManca(id, valore, subito) {
+  const p = PREVENTIVI.find(x => x.doc.id === id);
+  if (!p) return Promise.resolve(false);
+  p.doc.cosaManca = valore;
+  clearTimeout(TIMER_COSA_MANCA[id]);
+  const scrivi = () => {
+    delete TIMER_COSA_MANCA[id];
+    // L'elenco in memoria si rifà a ogni scrittura: si scrive quello di adesso.
+    const ora = PREVENTIVI.find(x => x.doc.id === id);
+    if (!ora) return Promise.resolve(false);
+    ora.doc.cosaManca = valore;
+    return scriviPreventivo(ora);
+  };
+  if (subito) return scrivi();
+  TIMER_COSA_MANCA[id] = setTimeout(scrivi, 700);
+  return Promise.resolve(true);
+}
+
 function disegnaPreventivi() {
   const c = document.getElementById('pagina-preventivi');
   if (!CARTELLA) { c.innerHTML = schermataBenvenuto(); return; }
@@ -7038,10 +7091,14 @@ function disegnaPreventivi() {
   elenco.forEach(p => {
     const d = p.doc;
     const scaduto = preventivoScaduto(d);
+    // Una bozza porta accanto cosa le manca prima di partire: aprendo la pagina si
+    // vede a colpo d'occhio cosa tiene fermi i preventivi, senza aprirli uno a uno.
+    const bozza = d.stato === 'bozza';
     // Fra i rifiutati, scaduto e rifiutato non sono la stessa cosa: uno ha detto
     // di no, l'altro non ha detto niente — e quello si può ancora richiamare.
     const etichetta = scaduto ? 'scaduto senza risposta' : STATI_PREVENTIVO[d.stato];
-    html += '<div class="scheda cliccabile" onclick="apriPreventivo(\'' + perOnclick(d.id) + '\')">' +
+    html += '<div class="scheda cliccabile' + (bozza ? ' con-cosa-manca' : '') + '" onclick="apriPreventivo(\'' + perOnclick(d.id) + '\')">' +
+      (bozza ? '<div class="corpo-scheda">' : '') +
       '<div class="riga-scheda">' +
         '<span class="nome-cliente">' + perValore(d.cliente.nome || 'senza nome') + '</span>' +
         '<span class="etichetta ' + (d.stato === 'accettato' ? 'corretto' : 'nuovo') + '">' + etichetta + '</span>' +
@@ -7056,6 +7113,14 @@ function disegnaPreventivi() {
         (d.stato === 'rifiutato' && d.rifiutato ? ' · rifiutato il ' + formattaData(d.rifiutato) : '') +
         (prezziDaConfermare(d.righe) ? ' · <strong>' + prezziDaConfermare(d.righe) + ' da confermare</strong>' : '') +
       '</div>' +
+      (bozza ? '</div>' +
+        // Il clic nella casella scrive, non apre il preventivo.
+        '<textarea class="cosa-manca" data-preventivo="' + perValore(d.id) + '" rows="2" ' +
+          'placeholder="Cosa manca prima di mandarlo…" aria-label="Cosa manca prima di mandarlo" ' +
+          'onclick="event.stopPropagation()" ' +
+          'oninput="scriviCosaManca(\'' + perOnclick(d.id) + '\', this.value)" ' +
+          'onchange="scriviCosaManca(\'' + perOnclick(d.id) + '\', this.value, true)">' +
+          perValore(d.cosaManca || '') + '</textarea>' : '') +
     '</div>';
   });
 

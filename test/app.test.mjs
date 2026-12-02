@@ -5488,6 +5488,67 @@ try {
       return ancoraInviato;
     }));
 
+  // ── COSA MANCA PRIMA DI MANDARLO ──
+  // Accanto a ogni bozza, nell'elenco, una casella per quello che la tiene ferma:
+  // si scrive lì senza aprire il preventivo, e finisce nel suo file.
+  const cosaManca = await pagU.evaluate(async () => {
+    const r = {};
+    const primaPrev = PREVENTIVO, primaPagina = PAGINA;
+    const fai = (id, nome) => costruisciPreventivo(leggiRilievo({ tipo: 'rilievo', versione: 1, id, revisione: 1,
+      origine: 'ufficio', creato: '2026-11-12T08:00:00Z', cliente: { nome },
+      lavorazioni: [{ id: 'm1', genere: 'manodopera', nome: 'Potatura', ore: 2 }] }), null);
+    const bozza = fai('cm-bozza', 'Prova Cosa Manca');
+    const mandato = { ...fai('cm-mandato', 'Prova Mandato'), stato: 'mandato', mandato: new Date().toISOString() };
+    await scriviPreventivo({ doc: bozza, file: '', anno: '' });
+    await scriviPreventivo({ doc: mandato, file: '', anno: '' });
+    const gruppo = GRUPPO_PREVENTIVI;
+    vaiA('preventivi');
+    scegliGruppoPreventivi('aperti');
+    const casella = document.querySelector('textarea.cosa-manca[data-preventivo="cm-bozza"]');
+    r.casella = !!casella;
+    // Il clic nella casella scrive, non apre il preventivo.
+    casella.click();
+    r.restaElenco = PAGINA === 'preventivi';
+    casella.value = 'Prezzo delle piante dal vivaio';
+    casella.dispatchEvent(new Event('input', { bubbles: true }));
+    // Mentre si scrive l'elenco non si ridisegna: la casella resta quella.
+    r.stessaCasella = document.querySelector('textarea.cosa-manca[data-preventivo="cm-bozza"]') === casella;
+    await new Promise(ok => setTimeout(ok, 1000));
+    const p = PREVENTIVI.find(x => x.doc.id === 'cm-bozza');
+    const cartella = await sottocartella(await sottocartella(CARTELLA, CARTELLA_PREVENTIVI), p.anno);
+    r.nelFile = JSON.parse(await leggiTesto(cartella, p.file)).cosaManca;
+    // Un preventivo già mandato non ha niente da aspettare: la casella non c'è.
+    scegliGruppoPreventivi('inviati');
+    r.mandatoSenza = !document.querySelector('textarea.cosa-manca[data-preventivo="cm-mandato"]') &&
+      document.getElementById('pagina-preventivi').textContent.includes('Prova Mandato');
+    // Aperto il preventivo, la stessa nota sta in cima; e sul foglio non va.
+    apriPreventivo('cm-bozza');
+    const inCima = document.getElementById('cosa-manca-aperto');
+    r.inCima = !!inCima && inCima.value === 'Prezzo delle piante dal vivaio';
+    r.foglio = !costruisciFoglioPreventivo(PREVENTIVO.doc).includes('vivaio');
+    // Rifatto da un rilievo corretto, la nota resta.
+    r.rifatto = costruisciPreventivo({ ...PREVENTIVO.doc.daRilievo, revisione: 2 }, PREVENTIVO.doc).cosaManca ===
+      'Prezzo delle piante dal vivaio';
+    // Via le prove, per quelle che seguono.
+    for (const id of ['cm-bozza', 'cm-mandato']) {
+      const q = PREVENTIVI.find(x => x.doc.id === id);
+      await (await sottocartella(await sottocartella(CARTELLA, CARTELLA_PREVENTIVI), q.anno)).removeEntry(q.file);
+    }
+    PREVENTIVO = primaPrev;
+    await ricarica();
+    GRUPPO_PREVENTIVI = gruppo;
+    vaiA(primaPagina);
+    r.tolti = !PREVENTIVI.some(x => x.doc.id.startsWith('cm-'));
+    return r;
+  });
+  ok('accanto a ogni bozza c\'è una casella per cosa manca, che si scrive senza aprire il preventivo',
+    cosaManca.casella && cosaManca.restaElenco && cosaManca.stessaCasella, JSON.stringify(cosaManca));
+  ok('e quello che si scrive finisce da solo nel file del preventivo',
+    cosaManca.nelFile === 'Prezzo delle piante dal vivaio', JSON.stringify(cosaManca));
+  ok('un preventivo già mandato la casella non ce l\'ha', cosaManca.mandatoSenza, JSON.stringify(cosaManca));
+  ok('aperto, la stessa nota sta in cima al preventivo, sul foglio no, e un rilievo corretto non la toglie',
+    cosaManca.inCima && cosaManca.foglio && cosaManca.rifatto && cosaManca.tolti, JSON.stringify(cosaManca));
+
   // ── SOLUZIONI ALTERNATIVE, SEZIONI, E I CONTI CHE AIUTANO ──
   // «Siepe nuda o con telo e porfido»: due varianti dello stesso lavoro, ognuna
   // col suo totale, che si escludono a vicenda. Un preventivo che le sommasse

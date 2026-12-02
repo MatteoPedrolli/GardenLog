@@ -1075,6 +1075,17 @@ sesto: fra sei mesi «91 piante» da solo non dice da dove viene. C'era anche un
 «Dai metri alle piante» in fondo alla pagina, tolto perché doppione; il conto fuori da una
 voce è tornato fra gli **strumenti** accanto alle frasi, insieme a quello su un'area.
 
+**Accanto a ogni bozza, cosa le manca** (`cosaManca`, `scriviCosaManca()`): nell'elenco
+dei preventivi aperti, a destra di ogni bozza, una casella dove si scrive cosa la tiene
+ferma — il prezzo delle piante dal vivaio, la misura da riprendere. La pagina è larga e
+quello spazio stava vuoto, e aprendo Preventivi si vede a colpo d'occhio cosa manca per
+mandarli, senza aprirli uno a uno. Si scrive lì senza aprire il preventivo (il clic nella
+casella non apre la scheda) e finisce nel file del preventivo un momento dopo, senza
+ridisegnare l'elenco; aperto il preventivo, la stessa nota sta in cima, da svuotare quando
+è fatto. **Sul foglio non va**, e un rilievo corretto non la toglie. Solo le bozze: un
+rilievo appena arrivato non ha ancora un file dove scriverla, e uno mandato non aspetta più
+niente da noi. Campo arrivato senza alzare `VERSIONE_PREVENTIVO`.
+
 **Quattro mucchi: aperti, inviati, confermati, rifiutati.** Il mucchio è lo stato
 scritto nel file (`gruppoPreventivo()`), non una cartella: spostare file su Drive
 che sincronizza è il modo migliore per ritrovarsene due copie. Fra gli **aperti**
