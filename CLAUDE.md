@@ -1416,6 +1416,22 @@ non si preme «È quella giusta: comincio da qui» (`cominciaQui()`) l'app non s
 niente **da sola** — niente prenotazioni assorbite, niente agenda — o i telefoni
 riceverebbero un'agenda vuota.
 
+**In fondo alla barra, il semaforo della cartella** (`segnaCartella()`, `STATO_CARTELLA`):
+verde se risponde, giallo mentre legge, rosso se non risponde, e accanto la parola. È
+successo davvero: Google Drive per desktop si è fermato, la cartella che mostra sul PC non
+rispondeva più, e l'app restava vuota su «Lettura in corso…» senza dire altro. Ogni lettura
+passa da `ricarica()`, che a ogni `ATTESA_CARTELLA` chiede a Drive un **segno di vita**
+(`segnoDiVita()`: il primo nome dell'elenco della cartella): se risponde la lettura è solo
+lenta — la prima del mattino, coi file da scaricare — e resta giallo; se non risponde va
+rosso. Lo stesso segno di vita si chiede ogni minuto e tornando sulla finestra
+(`sondaCartella()`), così il rosso si vede anche mentre si lavora. Rosso, in cima a ogni
+pagina c'è cosa fare (`bloccoSemaforo()`, dentro `bloccoCartella()`): controllare Drive, e
+non lavorarci sopra. La domanda rimasta appesa non si butta e non se ne fanno altre: se Drive
+riparte e risponde, si torna verdi da soli. Cambiando colore si riscrive solo l'avviso, non la
+pagina: si potrebbe star scrivendo un prezzo. Col **mirroring** di Drive per desktop la
+cartella sta sul disco del PC e non si ferma con Drive; con lo **streaming** sì: è il
+consiglio dato a chi la usa.
+
 **Una copia al giorno** (`copiaDelGiorno()`): alla prima lettura di ogni giorno
 lavagna, anagrafica, listino e impostazioni si copiano com'erano in
 `copie/<AAAA-MM-GG>/`, e se ne tengono trenta giorni. Drive tiene le versioni, ma

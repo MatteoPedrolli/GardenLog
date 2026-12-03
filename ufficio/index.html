@@ -92,10 +92,20 @@ a.voce-barra { text-decoration: none; box-sizing: border-box; }
   padding: 10px 20px 16px; font-size: 0.72rem; color: rgba(255,255,255,0.4);
 }
 #stato-cartella {
-  margin-top: auto; padding: 16px 20px; font-size: 0.75rem;
+  margin-top: auto; padding: 14px 20px; font-size: 0.75rem;
   color: rgba(255,255,255,0.55); border-top: 1px solid rgba(255,255,255,0.12);
-  word-break: break-word;
+  word-break: break-word; display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center;
 }
+/* Il semaforo della cartella: verde risponde, giallo sta leggendo, rosso non
+   risponde. Accanto c'è sempre la parola, come sulla lavagna: il colore da solo non
+   lo distingue chiunque. */
+#stato-cartella .semaforo { width: 11px; height: 11px; border-radius: 50%; grid-row: span 2;
+  background: rgba(255,255,255,0.25); box-shadow: 0 0 0 2px rgba(255,255,255,0.08); }
+#stato-cartella .semaforo.verde { background: #4caf6a; }
+#stato-cartella .semaforo.giallo { background: #d9a420; }
+#stato-cartella .semaforo.rosso { background: #e0533f; box-shadow: 0 0 0 3px rgba(224,83,63,0.3); }
+#stato-cartella .stato-testo { font-size: 0.7rem; color: rgba(255,255,255,0.45); }
+#stato-cartella.rosso .stato-testo { color: #f19a8c; font-weight: 600; }
 
 #contenuto { flex: 1; padding: 18px 34px 60px; max-width: 1100px; }
 
@@ -907,7 +917,7 @@ textarea.cosa-manca:focus { background: var(--white); border-style: solid; }
     <a class="voce-barra" id="v-irrigazione" href="../irrigazione/" target="_blank" rel="noopener"
        title="Il tool dei settori d'irrigazione, in una scheda nuova"><span>💧</span> Irrigazione <span class="fuori">↗</span></a>
     <button class="voce-barra" id="v-impostazioni" onclick="vaiA('impostazioni')"><span>⚙️</span> Impostazioni</button>
-    <div id="stato-cartella">Nessuna cartella collegata</div>
+    <div id="stato-cartella"><span class="semaforo"></span><span class="nome-cartella">Nessuna cartella collegata</span></div>
     <div id="versione-app" onclick="mostraNovita(true)" title="Cosa c'è di nuovo"></div>
   </nav>
 
@@ -1091,17 +1101,16 @@ async function scegliCartella() {
 // getDirectoryHandle, getFileHandle e values(). I test entrano da qui.
 async function usaCartella(maniglia) {
   CARTELLA = maniglia;
-  aggiornaStatoCartella('Lettura in corso…');
+  segnaCartella('lettura');
   try {
     await ricarica();
   } catch (e) {
     CARTELLA = null;
-    aggiornaStatoCartella('Cartella non leggibile');
+    segnaCartella('errore', e.message);
     avvisa('Non riesco a leggere la cartella: ' + e.message, true);
     disegna();
     return;
   }
-  aggiornaStatoCartella('📁 ' + (maniglia.name || 'cartella collegata'));
   disegna();
 }
 
@@ -1220,8 +1229,44 @@ async function scriviTesto(cartella, nome, testo) {
 
 // ── CARICAMENTO ──
 
+// Ogni lettura della cartella passa da qui, e dice al semaforo com'è andata. È
+// successo davvero: Google Drive per desktop si è fermato, la cartella che mostra
+// sul PC non rispondeva più, e l'app restava vuota con «Lettura in corso…» senza
+// dire altro. Una lettura lunga però non vuol dire Drive fermo — la prima del
+// mattino, coi file da scaricare, può metterci — quindi ogni ATTESA_CARTELLA si
+// chiede a Drive un segno di vita (`segnoDiVita()`): se risponde la lettura è solo
+// lenta, e il semaforo resta giallo; se non risponde va rosso, e in cima a ogni
+// pagina c'è scritto cosa fare. La lettura che aspetta non si butta: se Drive
+// riparte e lei finisce, il semaforo torna verde da solo.
+let LETTURE_IN_CORSO = 0;
 async function ricarica() {
   if (!CARTELLA) return;
+  LETTURE_IN_CORSO++;
+  const cartella = CARTELLA;
+  let finita = false;
+  (async () => {
+    while (!finita) {
+      await new Promise(ok => setTimeout(ok, ATTESA_CARTELLA));
+      if (finita) return;
+      const r = await segnoDiVita(cartella);
+      if (finita) return;
+      segnaCartella(r === 'ok' ? 'lettura' : 'ferma');
+    }
+  })();
+  try {
+    await leggiTuttaLaCartella();
+    finita = true;
+    segnaCartella('ok');
+  } catch (e) {
+    finita = true;
+    segnaCartella('errore', e.message);
+    throw e;
+  } finally {
+    LETTURE_IN_CORSO--;
+  }
+}
+
+async function leggiTuttaLaCartella() {
   // L'elenco dei file illeggibili si azzera qui, una volta, e lo riempiono le
   // letture che seguono. Azzerarlo dopo cancellerebbe quello che la prima di
   // esse ha trovato — e un file illeggibile che non si vede non esiste.
@@ -2520,8 +2565,102 @@ function avvisa(messaggio, brutto) {
   avvisa._t = setTimeout(() => a.classList.remove('visibile'), brutto ? 6000 : 2800);
 }
 
-function aggiornaStatoCartella(testo) {
-  document.getElementById('stato-cartella').textContent = testo;
+// ── IL SEMAFORO DELLA CARTELLA ──
+// In fondo alla barra, sempre a vista: se la cartella risponde. Il problema che lo
+// ha fatto nascere è Drive per desktop che si ferma, e da lì la cartella sul PC che
+// non risponde più — l'app restava vuota senza dire perché. Quanto aspettare prima
+// di dirlo, e ogni quanto riguardare, stanno qui perché il giro di prova li accorcia.
+let ATTESA_CARTELLA = 15000;
+let OGNI_QUANTO_SONDA = 60000;
+let STATO_CARTELLA = { stato: 'nessuna', dettaglio: '' };
+const SEMAFORO = {
+  nessuna: ['', 'Nessuna cartella collegata'],
+  permesso: ['giallo', 'In attesa del permesso'],
+  lettura: ['giallo', 'Lettura in corso…'],
+  ok: ['verde', 'Drive risponde'],
+  ferma: ['rosso', 'Non risponde: Drive è aperto?'],
+  errore: ['rosso', 'La cartella non si legge'],
+};
+const semaforoRosso = () => STATO_CARTELLA.stato === 'ferma' || STATO_CARTELLA.stato === 'errore';
+
+function segnaCartella(stato, dettaglio) {
+  const eraRosso = semaforoRosso();
+  STATO_CARTELLA = { stato, dettaglio: dettaglio || '' };
+  const [colore, testo] = SEMAFORO[stato] || SEMAFORO.nessuna;
+  const el = document.getElementById('stato-cartella');
+  if (el) {
+    const nome = CARTELLA ? '📁 ' + (CARTELLA.name || 'cartella collegata') : '';
+    el.className = colore;
+    el.title = testo + (dettaglio ? ': ' + dettaglio : '');
+    el.innerHTML = '<span class="semaforo ' + colore + '" aria-hidden="true"></span>' +
+      (nome ? '<span class="nome-cartella">' + perValore(nome) + '</span>' +
+        '<span class="stato-testo">' + perValore(testo) + '</span>'
+        : '<span class="nome-cartella">' + perValore(testo) + '</span>');
+  }
+  // Diventando rosso, o tornando verde, cambia l'avviso in cima alla pagina: solo
+  // quello, senza ridisegnare la pagina — si potrebbe star scrivendo un prezzo.
+  if (eraRosso !== semaforoRosso()) {
+    const allarme = document.getElementById('cartella-allarme');
+    if (allarme) allarme.innerHTML = CARTELLA ? bloccoCartella() : '';
+  }
+}
+
+// Il segno di vita: si chiede alla cartella il primo nome del suo elenco, la
+// domanda più piccola che c'è. Se Drive si è fermato non risponde, e dopo
+// ATTESA_CARTELLA vale «ferma». Una domanda rimasta appesa non se ne tira dietro
+// un'altra: si aspetta quella, finché non risponde o la cartella cambia.
+let DOMANDA_APPESA = null;
+function segnoDiVita(cartella) {
+  if (!DOMANDA_APPESA || DOMANDA_APPESA.cartella !== cartella) {
+    const risposta = (async () => { await cartella.values().next(); return 'ok'; })()
+      .catch(e => ({ errore: (e && e.message) || 'errore' }));
+    DOMANDA_APPESA = { cartella, risposta };
+    risposta.then(() => { if (DOMANDA_APPESA && DOMANDA_APPESA.risposta === risposta) DOMANDA_APPESA = null; });
+  }
+  const { risposta } = DOMANDA_APPESA;
+  let timer;
+  const scaduta = new Promise(ok => { timer = setTimeout(() => ok('ferma'), ATTESA_CARTELLA); });
+  return Promise.race([risposta, scaduta]).finally(() => clearTimeout(timer));
+}
+
+// Ogni minuto, e tornando sulla finestra, il segno di vita. Non mentre una lettura
+// è in corso — è lei che decide il colore — e non con la finestra nascosta.
+async function sondaCartella() {
+  if (!CARTELLA || LETTURE_IN_CORSO || document.visibilityState === 'hidden') return;
+  const cartella = CARTELLA;
+  const esito = await segnoDiVita(cartella);
+  if (cartella !== CARTELLA || LETTURE_IN_CORSO) return;
+  if (esito === 'ok') { if (STATO_CARTELLA.stato !== 'ok') segnaCartella('ok'); return; }
+  if (esito === 'ferma') {
+    segnaCartella('ferma');
+    // Se Drive riparte e la domanda appesa ha risposta, si torna verdi da soli.
+    const appesa = DOMANDA_APPESA && DOMANDA_APPESA.risposta;
+    if (appesa) appesa.then(r => { if (r === 'ok' && cartella === CARTELLA && !LETTURE_IN_CORSO) segnaCartella('ok'); });
+    return;
+  }
+  segnaCartella('errore', esito.errore);
+}
+setInterval(() => sondaCartella(), OGNI_QUANTO_SONDA);
+window.addEventListener('focus', () => sondaCartella());
+
+// Il riquadro rosso in cima a ogni pagina, finché il semaforo è rosso: cosa fare,
+// non solo che qualcosa non va.
+function bloccoSemaforo() {
+  if (STATO_CARTELLA.stato === 'ferma') {
+    return '<div class="allarme" id="allarme-ferma"><strong>La cartella non risponde.</strong> ' +
+      'Di solito è Google Drive per desktop che si è fermato: controlla che la sua icona ci sia nella barra in basso ' +
+      'a destra, e se no riaprilo. Quando riparte il semaforo torna verde da solo; se resta rosso, ricarica la pagina. ' +
+      '<strong>Finché è rosso non lavorarci sopra</strong>: quello che scrivi potrebbe non arrivare nella cartella.' +
+      '<div class="bottoni"><button class="secondaria" onclick="location.reload()">Ricarica la pagina</button></div></div>';
+  }
+  if (STATO_CARTELLA.stato === 'errore') {
+    return '<div class="allarme" id="allarme-ferma"><strong>La cartella non si legge</strong>' +
+      (STATO_CARTELLA.dettaglio ? ': ' + perValore(STATO_CARTELLA.dettaglio) : '') + '. ' +
+      'Controlla che Google Drive per desktop sia aperto, poi riprova.' +
+      '<div class="bottoni"><button class="secondaria" onclick="ricontrolla()">Ricontrolla la cartella</button>' +
+      '<button class="secondaria" onclick="location.reload()">Ricarica la pagina</button></div></div>';
+  }
+  return '';
 }
 
 // ── NAVIGAZIONE ──
@@ -2650,7 +2789,7 @@ function bloccoIlleggibili() {
 // con la lavagna illeggibile può stare su qualsiasi schermata, ed è lì che sta
 // per mettersi a lavorare.
 function bloccoCartella() {
-  let html = '';
+  let html = bloccoSemaforo();
   if (CARTELLA_VUOTA) {
     html += '<div class="allarme" id="allarme-vuota"><strong>In questa cartella non c\'è niente dell\'ufficio</strong>: ' +
       'né lavagna, né anagrafica, né listino, né archivio.<br>' +
@@ -2734,6 +2873,15 @@ function riassuntoRicontrolla() {
 // La più recente per prima. Le righe sono poche e corte apposta: un elenco lungo
 // non si legge, e quello che non si legge tanto vale non scriverlo.
 const NOVITA = [
+  {
+    versione: '2026-12-03',
+    data: '2026-12-03',
+    titolo: 'Il semaforo della cartella',
+    righe: [
+      'In fondo alla barra a sinistra, accanto alla cartella, c\'è un **semaforo**: **verde** se Drive risponde, **giallo** mentre legge, **rosso** se non risponde.',
+      'Se va **rosso**, in cima alla pagina c\'è scritto cosa fare: di solito **Google Drive per desktop si è fermato** e va riaperto. Quando riparte, il semaforo torna verde da solo.',
+    ],
+  },
   {
     versione: '2026-12-02',
     data: '2026-12-02',
@@ -10113,7 +10261,7 @@ async function avvia() {
       '<div class="scheda"><div class="bottoni">' +
         '<button class="principale" onclick="riapriCartella()">Riapri la cartella</button>' +
       '</div></div>';
-    aggiornaStatoCartella('In attesa del permesso');
+    segnaCartella('permesso');
     return;
   }
   disegna();

@@ -7837,6 +7837,76 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
   ok('quando Drive la riporta, la lavagna si legge e le prenotazioni entrano', protezioni.ripartita);
   ok('la copia del giorno non si riscrive rileggendo', protezioni.copiaFerma);
 
+  // ── IL SEMAFORO DELLA CARTELLA ──
+  // Google Drive per desktop si è fermato e l'app è rimasta vuota, su «Lettura in
+  // corso…», senza dire altro. In fondo alla barra adesso c'è un semaforo: verde
+  // se la cartella risponde, giallo mentre legge, rosso se non risponde — e in cima
+  // alla pagina cosa fare. Qui Drive si ferma per finta: una cartella che aspetta
+  // finché non la si sblocca.
+  const semaforo = await pagU.evaluate(async () => {
+    const r = {};
+    const colore = () => document.querySelector('#stato-cartella .semaforo').className.replace('semaforo', '').trim();
+    const testo = () => document.getElementById('stato-cartella').textContent;
+    const pausa = ms => new Promise(ok => setTimeout(ok, ms));
+    // Una cartella che risponde solo quando `via` si risolve, o in ritardo di `ritardo` ms.
+    const appesa = (vera, via, ritardo) => {
+      const aspetta = async () => { if (via) await via; if (ritardo) await pausa(ritardo); };
+      return {
+        kind: 'directory', name: vera.name,
+        values() {
+          const it = vera.values();
+          return { async next() { await aspetta(); return it.next(); }, [Symbol.asyncIterator]() { return this; } };
+        },
+        async getDirectoryHandle(...a) { await aspetta(); return vera.getDirectoryHandle(...a); },
+        async getFileHandle(...a) { await aspetta(); return vera.getFileHandle(...a); },
+        async removeEntry(...a) { await aspetta(); return vera.removeEntry(...a); },
+      };
+    };
+    const buona = CARTELLA;
+    const attesa = ATTESA_CARTELLA;
+    r.verde = colore() === 'verde' && testo().includes('Drive risponde');
+    ATTESA_CARTELLA = 150;
+    // Drive si ferma mentre si lavora: il segno di vita non arriva, e il semaforo va rosso.
+    let riparti;
+    const ferma = new Promise(ok => { riparti = ok; });
+    CARTELLA = appesa(buona, ferma);
+    await sondaCartella();
+    r.rossoSonda = colore() === 'rosso' && testo().includes('Drive è aperto') &&
+      !!document.getElementById('allarme-ferma') &&
+      document.getElementById('cartella-allarme').textContent.includes('Google Drive per desktop');
+    // Drive riparte: la risposta che aspettava arriva, e torna verde da solo.
+    riparti();
+    await pausa(50);
+    r.verdeDaSolo = colore() === 'verde' && !document.getElementById('allarme-ferma');
+    // All'apertura, una lettura che non finisce: non resta su «Lettura in corso…».
+    let riparti2;
+    const ferma2 = new Promise(ok => { riparti2 = ok; });
+    const lettura = usaCartella(appesa(buona, ferma2));
+    r.gialloSubito = colore() === 'giallo' && testo().includes('Lettura in corso');
+    await pausa(500);
+    r.rossoLettura = colore() === 'rosso' && !!document.getElementById('allarme-ferma');
+    riparti2();
+    await lettura;
+    r.verdeDopo = colore() === 'verde' && !document.getElementById('allarme-ferma');
+    // Una lettura solo lenta: Drive risponde al segno di vita, e il semaforo resta giallo.
+    CARTELLA = appesa(buona, null, 40);
+    const lenta = ricontrolla();
+    await pausa(400);
+    r.lentaGialla = colore() === 'giallo';
+    await lenta;
+    r.lentaVerde = colore() === 'verde';
+    ATTESA_CARTELLA = attesa;
+    await usaCartella(buona);
+    return r;
+  });
+  ok('in fondo alla barra il semaforo è verde quando la cartella risponde', semaforo.verde, JSON.stringify(semaforo));
+  ok('se Drive si ferma va rosso, e in cima alla pagina dice cosa fare', semaforo.rossoSonda, JSON.stringify(semaforo));
+  ok('e quando Drive riparte torna verde da solo', semaforo.verdeDaSolo, JSON.stringify(semaforo));
+  ok('una lettura che non finisce non resta su «Lettura in corso…»: va rossa, e finita torna verde',
+    semaforo.gialloSubito && semaforo.rossoLettura && semaforo.verdeDopo, JSON.stringify(semaforo));
+  ok('una lettura solo lenta resta gialla, perché Drive risponde', semaforo.lentaGialla && semaforo.lentaVerde,
+    JSON.stringify(semaforo));
+
   ok('nessun errore JavaScript nell\'app dell\'ufficio', erroriU.length === 0, erroriU.join(' | '));
   await ctxU.close();
 
