@@ -1337,7 +1337,9 @@ async function copiaDelGiorno() {
     const oggi = isoData(new Date());
     if (await sottocartella(copie, oggi, false)) return;
     const giorno = await sottocartella(copie, oggi, true);
-    for (const nome of [FILE_LAVAGNA, FILE_CLIENTI, FILE_LISTINO, FILE_IMPOSTAZIONI, FILE_FRASI, FILE_LISTINO_IRRIGAZIONE]) {
+    // Il catalogo del tool dell'irrigazione lo scrive il tool, ma sta nella stessa
+    // cartella ed è lavoro dell'ufficio come il listino: entra nella copia anche lui.
+    for (const nome of [FILE_LAVAGNA, FILE_CLIENTI, FILE_LISTINO, FILE_IMPOSTAZIONI, FILE_FRASI, FILE_LISTINO_IRRIGAZIONE, 'catalogo-irrigazione.json']) {
       // Copiare un file che non si legge vorrebbe dire tenersi la copia rotta.
       if (NON_LETTI.has(nome) || !(await esisteFile(CARTELLA, nome))) continue;
       await scriviTesto(giorno, nome, await leggiTesto(CARTELLA, nome));
@@ -2873,6 +2875,16 @@ function riassuntoRicontrolla() {
 // La più recente per prima. Le righe sono poche e corte apposta: un elenco lungo
 // non si legge, e quello che non si legge tanto vale non scriverlo.
 const NOVITA = [
+  {
+    versione: '2026-12-10',
+    data: '2026-12-10',
+    titolo: 'Il catalogo dell\'irrigazione, uguale su tutti i PC',
+    righe: [
+      'Nel **tool dell\'irrigazione** i cataloghi degli ugelli e dei materiali stanno adesso nella **cartella GiardinoApp**: i due PC usano lo stesso, e un pezzo aggiunto su uno compare anche sull\'altro.',
+      'In alto nel tool un pallino dice dove sta il catalogo: **verde** comune, **giallo** solo in quel browser. Il primo PC che apre il tool ci mette il suo catalogo: aprilo prima su quello col catalogo giusto.',
+      '**Aprire un progetto vecchio** non cambia più il catalogo: entrano solo i pezzi che mancavano.',
+    ],
+  },
   {
     versione: '2026-12-03',
     data: '2026-12-03',

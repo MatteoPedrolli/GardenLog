@@ -1264,12 +1264,34 @@ quella serie (il T20 su una linea, il T25 sull'altra). **L'ala gocciolante** è 
 catalogo ugelli con **portata 0** (`senzaPortata()`): occupa il suo settore — che vuole la
 sua elettrovalvola, `settore` la conta — ma non è un irrigatore né un ugello, e non entra
 nella portata: niente distinta, niente corpi, prese o T. Portata zero si accetta solo
-scritta come numero, o l'intestazione passerebbe per una voce. Aprendo un progetto salvato
-prima, il catalogo di allora si completa con le voci di base che mancano
-(`completaCatalogo()`), come all'avvio: l'ala non sparisce dal browser. Una quantità
+scritta come numero, o l'intestazione passerebbe per una voce. Le voci di base che mancano si
+aggiungono (`completaCatalogo()`) all'avvio, aprendo un progetto e leggendo il catalogo comune:
+l'ala non sparisce. Una quantità
 corretta, una proposta tolta, una riga aggiunta stanno in
 `statoMateriali` e restano quando cambiano i settori. Nelle caselle niente separatore
 delle migliaia (`scrivi()`): «1.200» metri di tubo si rileggevano come 1,2.
+
+**Il catalogo sta nella cartella GiardinoApp** (`catalogo-irrigazione.json`: `tipo`,
+`versione`, `aggiornato`, e i due cataloghi come testo, `ugelli` e `materiali`). Stava solo
+nel browser, e con due PC in ufficio erano due cataloghi: un pezzo aggiunto su uno sull'altro
+non c'era. Il tool sta sullo stesso sito dell'ufficio e **ritrova la cartella che l'ufficio ha
+già collegato** in quel browser (lo stesso magazzino delle maniglie, `giardinoapp-ufficio`);
+se non c'è la si sceglie dal tool, e si ricorda come `cartella-irrigazione`, per non cambiare
+quella dell'ufficio. In alto un pallino dice dove sta il catalogo (`statoCatalogo()`): comune,
+solo nel browser, o un errore. Il **primo PC** che si collega ci mette il suo
+(`usaCartellaCatalogo()`); ogni modifica si scrive un momento dopo
+(`pianificaScritturaCatalogo()`, una scrittura alla volta), e **tornando sulla finestra** si
+rilegge (`rileggiCatalogoComune()`) — non sopra un catalogo che si sta scrivendo e non è ancora
+applicato. Un browser che aveva un catalogo **diverso** da quello comune usa il comune, e il suo
+si può scaricare: poteva essere l'unica copia di un pezzo aggiunto lì. Un file che c'è e non si
+legge **non si sovrascrive**, come in ufficio. Il browser ne tiene una copia per quando la
+cartella non c'è, e aperto con un doppio clic il tool resta com'era. Il file entra nella copia
+del giorno dell'ufficio.
+
+**Aprire un progetto non cambia il catalogo**: entrano solo le voci che mancano, e di quelle che
+ci sono si riempie il codice se nel catalogo è vuoto. Prima il progetto rimetteva il catalogo
+di allora, e col catalogo comune avrebbe cancellato — anche sull'altro PC — quello aggiunto da
+quel giorno.
 
 **Nel tool niente prezzi.** Sarebbe un secondo listino, e due listini divergono.
 

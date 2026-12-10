@@ -7289,6 +7289,100 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     ala.valvole && ala.corpi && ala.niente && ala.portata, JSON.stringify(ala));
   ok('i T si contano settore per settore, irrigatori meno uno, anche per una serie sola', ala.t20 && ala.t25, JSON.stringify(ala));
 
+  // ── IL CATALOGO COMUNE, NELLA CARTELLA ──
+  // Con due PC in ufficio il catalogo nel browser erano due cataloghi. Adesso sta in
+  // catalogo-irrigazione.json, nella cartella GiardinoApp: qui la cartella è una
+  // cartella del browser, e «l'altro PC» scrive nel file direttamente.
+  const comune = await pagI.evaluate(async () => {
+    const r = {};
+    const pausa = ms => new Promise(ok => setTimeout(ok, ms));
+    const prima = { ugelli: catalogToText(), materiali: materialiToText(), rows: rows.map(x => ({ ...x })) };
+    const radice = await navigator.storage.getDirectory();
+    const dir = await radice.getDirectoryHandle('giro-catalogo-' + Date.now(), { create: true });
+    const leggiFile = async () => JSON.parse(await (await (await dir.getFileHandle('catalogo-irrigazione.json')).getFile()).text());
+    const scriviFile = async testo => { const w = await (await dir.getFileHandle('catalogo-irrigazione.json', { create: true })).createWritable(); await w.write(testo); await w.close(); };
+    const stato = () => document.getElementById('statoCatalogo');
+    // Il primo PC che si collega ci mette il suo catalogo.
+    await usaCartellaCatalogo(dir);
+    const primo = await leggiFile();
+    r.creato = primo.tipo === 'catalogo-irrigazione' && primo.versione === 1 && primo.ugelli === catalogToText() &&
+      primo.materiali === materialiToText() && stato().classList.contains('comune') && stato().textContent.includes('Catalogo comune');
+    // Un pezzo aggiunto qui finisce nel file.
+    document.getElementById('catText').value = catalogToText() + '\nProva;Comune Uno;Blu;90°;2;5;3,5;CU1';
+    document.getElementById('catApply').click();
+    await pausa(700);
+    r.scritto = (await leggiFile()).ugelli.includes('CU1');
+    // L'altro PC ne aggiunge un altro: tornando sulla finestra lo si ritrova.
+    const altro = await leggiFile();
+    altro.ugelli += '\nProva;Altro PC;Rosso;180°;2;6;4;AP1';
+    altro.aggiornato = new Date(Date.now() + 1000).toISOString();
+    await scriviFile(JSON.stringify(altro));
+    window.dispatchEvent(new Event('focus'));
+    await pausa(300);
+    r.dallAltro = catalog.some(x => x.codice === 'AP1') && document.getElementById('catText').value.includes('AP1') &&
+      document.getElementById('catMsg').textContent.includes('un altro PC');
+    // Un catalogo che si sta scrivendo e non è ancora applicato non si butta.
+    const altro2 = await leggiFile();
+    altro2.ugelli += '\nProva;Altro PC Due;Rosso;360°;2;6;4;AP2';
+    altro2.aggiornato = new Date(Date.now() + 2000).toISOString();
+    await scriviFile(JSON.stringify(altro2));
+    document.getElementById('catText').value += '\nProva;Sto scrivendo;Verde;90°;2;5;3;SS1';
+    window.dispatchEvent(new Event('focus'));
+    await pausa(300);
+    r.nonButta = document.getElementById('catText').value.includes('SS1') && !catalog.some(x => x.codice === 'AP2');
+    document.getElementById('catText').value = catalogToText();
+    await rileggiCatalogoComune(false);
+    r.poiArriva = catalog.some(x => x.codice === 'AP2');
+    // Un progetto vecchio, col catalogo di allora, non cancella le voci di adesso:
+    // entrano solo quelle che mancavano.
+    const conProgetto = [{ serie: 'Prova', modello: 'Dal Progetto', colore: 'Nero', arco: '90°', pressione: '2', raggio: '4', q: 2, codice: 'DP1' }];
+    window.__progetto = JSON.stringify({ cliente: 'Progetto vecchio', rows: [], catalog: conProgetto, conta: {} });
+    return r;
+  });
+  await pagI.setInputFiles('#openFile', { name: 'vecchio2.json', mimeType: 'application/json',
+    buffer: Buffer.from(await pagI.evaluate(() => window.__progetto)) });
+  await pagI.waitForFunction(() => document.getElementById('cliente').value === 'Progetto vecchio');
+  await pagI.waitForTimeout(700);
+  Object.assign(comune, await pagI.evaluate(async () => {
+    const r = {};
+    const pausa = ms => new Promise(ok => setTimeout(ok, ms));
+    const dir = CARTELLA_CATALOGO;
+    const leggiFile = async () => JSON.parse(await (await (await dir.getFileHandle('catalogo-irrigazione.json')).getFile()).text());
+    const f = await leggiFile();
+    r.progetto = catalog.some(x => x.codice === 'AP1') && catalog.some(x => x.codice === 'CU1') && catalog.some(x => x.codice === 'DP1') &&
+      f.ugelli.includes('AP1') && f.ugelli.includes('DP1');
+    // Il secondo PC, col suo catalogo diverso: si usa il comune, e il suo si può scaricare.
+    applyCatalog(catalogToText().replace(/\n[^\n]*CU1[^\n]*/, '') + '\nProva;Solo Qui;Giallo;90°;2;5;3;SQ1', 'cartella');
+    await usaCartellaCatalogo(dir);
+    r.secondo = catalog.some(x => x.codice === 'CU1') && !catalog.some(x => x.codice === 'SQ1') &&
+      [...document.querySelectorAll('#catMsg button')].some(b => b.textContent.includes('Scarica quello di questo browser'));
+    // Un file che c'è e non si legge non si sovrascrive, e lo dice.
+    const radice = await navigator.storage.getDirectory();
+    const rotta = await radice.getDirectoryHandle('giro-catalogo-rotto-' + Date.now(), { create: true });
+    const w = await (await rotta.getFileHandle('catalogo-irrigazione.json', { create: true })).createWritable();
+    await w.write('{"tipo":"catalogo-irr'); await w.close();
+    await usaCartellaCatalogo(rotta);
+    r.rottoDetto = document.getElementById('statoCatalogo').classList.contains('errore') &&
+      document.getElementById('statoCatalogo').textContent.includes('non lo sovrascrivo');
+    document.getElementById('catText').value = catalogToText() + '\nProva;Dopo Rotto;Blu;90°;2;5;3;DR1';
+    document.getElementById('catApply').click();
+    await pausa(700);
+    r.rottoIntatto = (await (await (await rotta.getFileHandle('catalogo-irrigazione.json')).getFile()).text()) === '{"tipo":"catalogo-irr';
+    // Rimesso com'era, per il resto del giro.
+    CARTELLA_CATALOGO = null; CATALOGO_BLOCCATO = '';
+    return r;
+  }));
+  ok('il primo PC che collega la cartella ci mette il suo catalogo, e in alto lo dice', comune.creato, JSON.stringify(comune));
+  ok('un pezzo aggiunto nel tool finisce nel catalogo comune', comune.scritto, JSON.stringify(comune));
+  ok('quello che aggiunge l\'altro PC si ritrova tornando sulla finestra', comune.dallAltro, JSON.stringify(comune));
+  ok('ma non sopra un catalogo che si sta scrivendo e non è ancora applicato',
+    comune.nonButta && comune.poiArriva, JSON.stringify(comune));
+  ok('aprire un progetto vecchio non cancella le voci del catalogo: entrano solo quelle che mancavano',
+    comune.progetto, JSON.stringify(comune));
+  ok('un PC col catalogo diverso usa quello comune, e il suo si può scaricare', comune.secondo, JSON.stringify(comune));
+  ok('un catalogo comune che non si legge non si sovrascrive, e lo dice', comune.rottoDetto && comune.rottoIntatto,
+    JSON.stringify(comune));
+
   ok('nessun errore JavaScript nel tool dei settori', erroriI.length === 0, erroriI.join(' | '));
   await pagI.close();
 

@@ -47,6 +47,13 @@ td select{max-width:160px}
 .small{font-size:13px;color:var(--muted)}
 .alert{color:var(--over);font-size:13px;margin-top:4px}
 .msg{font-size:13px;color:var(--muted);margin-top:8px}
+/* Dove sta il catalogo: nella cartella GiardinoApp, comune ai PC, o solo qui. */
+#statoCatalogo{font-size:13px;color:var(--muted);display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:520px}
+#statoCatalogo.comune::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
+#statoCatalogo.locale::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--warn);flex:none}
+#statoCatalogo.errore{color:var(--over);font-weight:600}
+#statoCatalogo.errore::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--over);flex:none}
+#statoCatalogo button{padding:3px 10px;font-size:13px}
 textarea{width:100%;min-height:140px;font:13px Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:6px}
 details{margin-top:18px}
 details summary{cursor:pointer;color:var(--water)}
@@ -80,6 +87,7 @@ tr.mano td input.q{background:#FBF1DC}
     <div><label for="pdisp">Pressione di lavoro (bar)</label><input id="pdisp" type="number" step="0.1" min="0"></div>
     <div><label for="soglia">Allarme giallo oltre (%)</label><input id="soglia" type="number" min="50" max="100" value="85"></div>
   </div>
+  <div id="statoCatalogo" class="locale">Catalogo solo in questo browser</div>
 </header>
 
 <main>
@@ -125,7 +133,7 @@ tr.mano td input.q{background:#FBF1DC}
 
     <details>
       <summary>Catalogo ugelli (<span id="catCount">0</span> voci)</summary>
-      <p class="small">Formato: Serie;Modello;Colore;Arco;Pressione (bar);Raggio (m);Portata (l/min). Nei rotori la portata non dipende dall'arco, quindi la colonna Arco contiene la pressione di esercizio — una riga per combinazione, separatore punto e virgola o tabulazione (va bene il copia-incolla da Excel/Calc). Premendo "Applica catalogo" le voci restano memorizzate nel browser anche dopo la chiusura, e vengono salvate anche dentro il file di progetto.</p>
+      <p class="small">Formato: Serie;Modello;Colore;Arco;Pressione (bar);Raggio (m);Portata (l/min). Nei rotori la portata non dipende dall'arco, quindi la colonna Arco contiene la pressione di esercizio — una riga per combinazione, separatore punto e virgola o tabulazione (va bene il copia-incolla da Excel/Calc). Premendo "Applica catalogo" le voci si salvano nel catalogo comune, nella cartella GiardinoApp (in alto si vede se è collegata): tutti i PC usano lo stesso. Senza cartella restano in questo browser.</p>
       <textarea id="catText"></textarea>
       <div class="tools" style="margin-top:8px">
         <button id="catApply" class="primary">Applica catalogo</button>
@@ -588,9 +596,10 @@ $('addSect').onclick = () => addRow(rows.length ? Math.max(...rows.map(r => r.se
 const CHIAVE = 'settori_irrigazione_catalogo';
 let memoriaOk = true;
 
-function salvaCatalogo(){
+function salvaCatalogo(soloQui){
   try { localStorage.setItem(CHIAVE, catalogToText()); }
   catch { memoriaOk = false; }
+  if (!soloQui) pianificaScritturaCatalogo();
 }
 function leggiCatalogo(){
   try { return localStorage.getItem(CHIAVE); }
@@ -603,11 +612,12 @@ function applyCatalog(text, modo){
   catalog = c;
   $('catCount').textContent = c.length;
   $('catText').value = catalogToText();
-  if (modo !== 'avvio') salvaCatalogo();
-  if (modo === 'avvio') $('catMsg').textContent = memoriaOk ? '' :
+  if (modo !== 'avvio') salvaCatalogo(modo === 'cartella');
+  if (modo === 'cartella') $('catMsg').textContent = '';
+  else if (modo === 'avvio') $('catMsg').textContent = memoriaOk ? '' :
     'Questo browser non permette il salvataggio automatico: dopo ogni modifica usa "Scarica catalogo" e reimportalo, oppure aggiorna il file con Blocco note.';
   else $('catMsg').textContent = memoriaOk
-    ? `Catalogo applicato e salvato nel browser: ${c.length} voci.`
+    ? `Catalogo applicato e salvato${CARTELLA_CATALOGO && !CATALOGO_BLOCCATO ? ' nel catalogo comune' : ' nel browser'}: ${c.length} voci.`
     : `Catalogo applicato: ${c.length} voci. Attenzione: questo browser non permette il salvataggio automatico, scarica il catalogo per non perderlo.`;
   renderRows();
 }
@@ -624,6 +634,220 @@ $('catReset').onclick = () => {
   if (!confirm('Ripristinare il catalogo iniziale? Le voci aggiunte in seguito andranno perse.')) return;
   applyCatalog(CATALOGO_BASE);
 };
+
+/* ── IL CATALOGO COMUNE, NELLA CARTELLA GIARDINOAPP ──
+   Il catalogo stava solo nel browser: con due PC in ufficio erano due cataloghi, e
+   un pezzo aggiunto su uno sull'altro non c'era. Adesso sta in un file della
+   cartella GiardinoApp, accanto al listino, e i PC leggono e scrivono quello; il
+   browser ne tiene una copia per quando la cartella non c'è. La cartella è quella
+   che l'app dell'ufficio ha già collegato in questo browser: il tool sta sullo stesso
+   sito, e la ritrova senza fartela scegliere di nuovo. Aperto con un doppio clic,
+   fuori dal sito, resta com'era: catalogo nel browser. */
+const FILE_CATALOGO = 'catalogo-irrigazione.json';
+const VERSIONE_CATALOGO = 1;
+let CARTELLA_CATALOGO = null;
+// Un file che c'è e non si legge non si riscrive: è la regola dell'ufficio, e qui
+// vale uguale — sarebbe il catalogo dell'altro PC, sovrascritto con quello di questo.
+let CATALOGO_BLOCCATO = '';
+let CATALOGO_AGGIORNATO = '';
+let TIMER_CATALOGO = null;
+let SCRITTURA_CATALOGO = Promise.resolve();
+
+function statoCatalogo(testo, classe, bottone){
+  const el = $('statoCatalogo');
+  el.className = classe;
+  el.textContent = testo;
+  if (bottone) {
+    const b = document.createElement('button');
+    b.textContent = bottone.testo;
+    b.onclick = bottone.azione;
+    el.appendChild(b);
+  }
+}
+
+function magazzinoManiglie(){
+  return new Promise((ok, no) => {
+    const r = indexedDB.open('giardinoapp-ufficio', 1);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('maniglie')) r.result.createObjectStore('maniglie'); };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+}
+async function manigliaRicordata(chiave){
+  try {
+    const db = await magazzinoManiglie();
+    return await new Promise(ok => {
+      const r = db.transaction('maniglie').objectStore('maniglie').get(chiave);
+      r.onsuccess = () => ok(r.result || null);
+      r.onerror = () => ok(null);
+    });
+  } catch { return null; }
+}
+// Scelta qui, la cartella si ricorda per il tool e non per l'ufficio: se fosse un'altra
+// cartella, l'ufficio non deve trovarsela cambiata.
+async function ricordaManigliaCatalogo(maniglia){
+  try {
+    const db = await magazzinoManiglie();
+    await new Promise((ok, no) => {
+      const t = db.transaction('maniglie', 'readwrite');
+      t.objectStore('maniglie').put(maniglia, 'cartella-irrigazione');
+      t.oncomplete = ok; t.onerror = () => no(t.error);
+    });
+  } catch {}
+}
+
+async function collegaCatalogoComune(){
+  if (!window.indexedDB || location.protocol === 'file:') return;
+  const maniglia = await manigliaRicordata('cartella') || await manigliaRicordata('cartella-irrigazione');
+  if (!maniglia) {
+    if (typeof window.showDirectoryPicker === 'function')
+      statoCatalogo('Catalogo solo in questo browser', 'locale', {testo: 'Scegli la cartella GiardinoApp', azione: scegliCartellaCatalogo});
+    return;
+  }
+  let permesso = 'granted';
+  try { if (maniglia.queryPermission) permesso = await maniglia.queryPermission({mode: 'readwrite'}); } catch {}
+  if (permesso === 'granted') { await usaCartellaCatalogo(maniglia); return; }
+  // Il permesso Chrome lo vuole chiesto con un clic.
+  statoCatalogo('Il catalogo comune sta nella cartella GiardinoApp', 'locale', {testo: 'Collega', azione: async () => {
+    try { if ((await maniglia.requestPermission({mode: 'readwrite'})) !== 'granted') return; } catch { return; }
+    await usaCartellaCatalogo(maniglia);
+  }});
+}
+
+async function scegliCartellaCatalogo(){
+  let maniglia;
+  try { maniglia = await window.showDirectoryPicker({id: 'giardinoapp', mode: 'readwrite'}); } catch { return; }
+  await ricordaManigliaCatalogo(maniglia);
+  await usaCartellaCatalogo(maniglia);
+}
+
+const testoCatalogoComune = () => JSON.stringify({tipo: 'catalogo-irrigazione', versione: VERSIONE_CATALOGO,
+  aggiornato: new Date().toISOString(), ugelli: catalogToText(), materiali: materialiToText()}, null, 1);
+
+function leggiCatalogoComune(testo){
+  let d;
+  try { d = JSON.parse(testo); } catch { throw new Error('il file non è leggibile'); }
+  if (!d || d.tipo !== 'catalogo-irrigazione') throw new Error('il file non è un catalogo');
+  if (d.versione !== VERSIONE_CATALOGO) throw new Error(`è un catalogo della versione ${d.versione}, e questo tool legge la ${VERSIONE_CATALOGO}: aggiorna la pagina`);
+  if (typeof d.ugelli !== 'string' || typeof d.materiali !== 'string') throw new Error('il catalogo è incompleto');
+  return d;
+}
+
+// Il punto d'ingresso, come usaCartella() dell'ufficio: gli riesce anche una
+// cartella finta, ed è da qui che entra il giro di prova.
+async function usaCartellaCatalogo(maniglia){
+  CARTELLA_CATALOGO = maniglia;
+  CATALOGO_BLOCCATO = '';
+  await rileggiCatalogoComune(true);
+}
+
+// All'avvio e tornando sulla finestra: l'altro PC può averlo cambiato. Non mentre
+// qualcosa aspetta di essere scritto, né sopra un catalogo scritto qui e non ancora
+// applicato — si butterebbe quello che si sta incollando.
+async function rileggiCatalogoComune(primaVolta){
+  if (!CARTELLA_CATALOGO || TIMER_CATALOGO) return;
+  if (!primaVolta && ($('catText').value !== catalogToText() || $('matText').value !== materialiToText())) return;
+  await SCRITTURA_CATALOGO;
+  let testo = null;
+  try {
+    const f = await CARTELLA_CATALOGO.getFileHandle(FILE_CATALOGO);
+    testo = await (await f.getFile()).text();
+  } catch (e) {
+    if (e && e.name !== 'NotFoundError' && !/NotFound/.test(String(e.message || e))) {
+      statoCatalogo('La cartella GiardinoApp non risponde: il catalogo è quello di questo browser', 'errore');
+      return;
+    }
+  }
+  if (testo === null) {
+    // Il primo PC che si collega ci mette il suo: da lì in poi è di tutti.
+    await scriviCatalogoComune();
+    if (!CATALOGO_BLOCCATO) $('catMsg').textContent = 'Il catalogo di questo browser ora è nella cartella GiardinoApp: lo usano tutti i PC.';
+    return;
+  }
+  let d;
+  try { d = leggiCatalogoComune(testo); }
+  catch (e) {
+    CATALOGO_BLOCCATO = e.message;
+    statoCatalogo(`${FILE_CATALOGO} non si legge (${e.message}): non lo sovrascrivo, e uso il catalogo di questo browser`, 'errore');
+    return;
+  }
+  if (!primaVolta && d.aggiornato === CATALOGO_AGGIORNATO) return;
+  // Diverso da quello del browser, e non solo perché più vecchio: si dice, e quello
+  // del browser si può ancora scaricare. Era magari l'unica copia di un pezzo
+  // aggiunto qui e mai arrivato nella cartella.
+  const ugelliQui = catalogToText(), materialiQui = materialiToText();
+  const diverso = primaVolta && (d.ugelli !== ugelliQui || d.materiali !== materialiQui) && !catalogoDiPartenza();
+  applyCatalog(d.ugelli, 'cartella');
+  applicaMateriali(d.materiali, 'cartella');
+  CATALOGO_AGGIORNATO = d.aggiornato || '';
+  // Le voci di base arrivate dopo — l'ala gocciolante — si aggiungono anche al comune.
+  const {catalogo, mancanti} = completaCatalogo(catalog);
+  if (mancanti.length) { catalog = catalogo; $('catText').value = catalogToText(); $('catCount').textContent = catalog.length; salvaCatalogo(); }
+  segnaCatalogoComune();
+  if (diverso) {
+    $('catMsg').innerHTML = 'Il catalogo di questo browser era diverso da quello comune: adesso si usa quello comune. ';
+    const b = document.createElement('button');
+    b.textContent = 'Scarica quello di questo browser';
+    b.onclick = () => scaricaTesto(`catalogo-di-questo-browser.txt`,
+      'CATALOGO UGELLI\n' + ugelliQui + '\n\nCATALOGO MATERIALI\n' + materialiQui);
+    $('catMsg').appendChild(b);
+  } else if (!primaVolta) {
+    $('catMsg').textContent = 'Catalogo aggiornato: un altro PC l\'ha cambiato.';
+  }
+}
+
+// Un browser che non ha mai toccato il catalogo ha quello di partenza: che sia
+// diverso dal comune non è una notizia, e non c'è niente di suo da salvare.
+function catalogoDiPartenza(){
+  const ugelli = catalog, materiali = materialiCatalogo;
+  const qui = catalogToText() + '\n' + materialiToText();
+  catalog = completaCatalogo(parseCatalog(CATALOGO_BASE)).catalogo;
+  materialiCatalogo = parseMateriali(MATERIALI_BASE);
+  const base = catalogToText() + '\n' + materialiToText();
+  catalog = ugelli; materialiCatalogo = materiali;
+  return qui === base;
+}
+
+function scaricaTesto(nome, testo){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([testo], {type: 'text/plain'}));
+  a.download = nome;
+  a.click();
+}
+
+function segnaCatalogoComune(){
+  const quando = CATALOGO_AGGIORNATO ? new Date(CATALOGO_AGGIORNATO) : null;
+  statoCatalogo('Catalogo comune: cartella GiardinoApp' + (quando && !isNaN(quando)
+    ? ` · aggiornato il ${quando.toLocaleDateString('it-IT')} alle ${quando.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})}` : ''), 'comune');
+}
+
+function pianificaScritturaCatalogo(){
+  if (!CARTELLA_CATALOGO || CATALOGO_BLOCCATO) return;
+  clearTimeout(TIMER_CATALOGO);
+  TIMER_CATALOGO = setTimeout(() => { TIMER_CATALOGO = null; scriviCatalogoComune(); }, 400);
+}
+
+// Una scrittura alla volta: due che si accavallano lascerebbero il file a metà.
+function scriviCatalogoComune(){
+  SCRITTURA_CATALOGO = SCRITTURA_CATALOGO.then(async () => {
+    if (!CARTELLA_CATALOGO || CATALOGO_BLOCCATO) return;
+    const testo = testoCatalogoComune();
+    try {
+      const f = await CARTELLA_CATALOGO.getFileHandle(FILE_CATALOGO, {create: true});
+      const w = await f.createWritable();
+      await w.write(testo);
+      await w.close();
+      CATALOGO_AGGIORNATO = JSON.parse(testo).aggiornato;
+      segnaCatalogoComune();
+    } catch (e) {
+      // Si dice a chiaro schermo: il pezzo appena aggiunto c'è solo qui.
+      statoCatalogo(`Non ho potuto salvare il catalogo nella cartella (${(e && e.message) || 'errore'}): per ora è solo in questo browser`, 'errore',
+        {testo: 'Riprova', azione: () => scriviCatalogoComune()});
+    }
+  });
+  return SCRITTURA_CATALOGO;
+}
+window.addEventListener('focus', () => { rileggiCatalogoComune(false); });
 
 /* Progetto */
 $('save').onclick = () => {
@@ -645,11 +869,36 @@ $('openFile').onchange = e => {
       const d = JSON.parse(t);
       $('cliente').value = d.cliente || ''; $('qdisp').value = d.qdisp || '';
       $('pdisp').value = d.pdisp || ''; $('soglia').value = d.soglia || 85;
-      prove = d.prove || prove; catalog = completaCatalogo((d.catalog || catalog).map(x => ({codice: '', ...x}))).catalogo;
+      prove = d.prove || prove;
+      // Il catalogo del progetto non sostituisce quello che c'è: col catalogo comune
+      // a tutti i PC, aprire un progetto di sei mesi fa avrebbe cancellato le voci
+      // aggiunte da allora, anche sull'altro PC. Dal progetto entrano solo le voci
+      // che mancano — quelle che usa, se nel frattempo qualcuno le avesse tolte.
+      const dalProgetto = (d.catalog || []).map(x => ({codice: '', ...x}));
+      const kU = x => `${x.serie}|${x.modello}|${x.arco}`;
+      const presenti = new Set(catalog.map(kU));
+      const nuoveUgelli = dalProgetto.filter(x => !presenti.has(kU(x)));
+      // Di una voce che c'è già si riempie solo il codice, se nel catalogo manca: è
+      // quello che lega l'ugello al listino, e quello scritto qui non si riscrive.
+      dalProgetto.forEach(x => {
+        const qui = x.codice && catalog.find(y => kU(y) === kU(x));
+        if (qui && !qui.codice) qui.codice = x.codice;
+      });
+      catalog = completaCatalogo(catalog.concat(nuoveUgelli)).catalogo;
       rows = d.rows || []; conta = {};
       progettoID = d.id || nuovoID();
       statoMateriali = {mano: {}, tolti: [], aggiunti: [], ...(d.statoMateriali || {})};
-      if (d.catalogoMateriali) applicaMateriali(d.catalogoMateriali, 'apertura');
+      let nuoviMateriali = [];
+      if (d.catalogoMateriali) {
+        const chiavi = new Set(materialiCatalogo.map(chiaveMateriale));
+        nuoviMateriali = parseMateriali(d.catalogoMateriali).filter(m => !chiavi.has(chiaveMateriale(m)));
+        if (nuoviMateriali.length) {
+          materialiCatalogo = materialiCatalogo.concat(nuoviMateriali);
+          applicaMateriali(materialiToText(), 'apertura');
+        }
+      }
+      $('catMsg').textContent = nuoveUgelli.length || nuoviMateriali.length
+        ? `Dal progetto: ${nuoveUgelli.length + nuoviMateriali.length} voci che il catalogo non aveva, aggiunte.` : '';
       Object.entries(d.conta || {}).forEach(([k, v]) => { const kk = k.split('|').slice(0, 2).join('|'); conta[kk] = (conta[kk] || 0) + v; });
       uid = Math.max(0, ...rows.map(r => r.id)) + 1;
       $('catText').value = catalogToText(); $('catCount').textContent = catalog.length;
@@ -740,6 +989,7 @@ function applicaMateriali(text, modo){
   $('matCount').textContent = m.length;
   $('matText').value = materialiToText();
   if (modo !== 'avvio') { try { localStorage.setItem(CHIAVE_MATERIALI, materialiToText()); } catch {} }
+  if (modo !== 'avvio' && modo !== 'cartella') pianificaScritturaCatalogo();
   if (modo === 'applica') $('matMsg').textContent = `Catalogo materiali applicato: ${m.length} voci.`;
   renderMateriali();
 }
@@ -967,6 +1217,7 @@ function avvioMateriali(){
 renderProve();
 avvioMateriali();
 avvioCatalogo();
+collegaCatalogoComune();
 </script>
 </body>
 </html>
