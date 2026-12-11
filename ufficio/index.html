@@ -451,6 +451,14 @@ input.vuoto { background: #fffdf5; border-color: #ecdca8; }
 
 .totale { display: flex; justify-content: flex-end; align-items: baseline; gap: 14px; margin-top: 14px; }
 .totale .cifra { font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; }
+/* Le categorie dei pezzi dell'irrigazione: premuto, il filtro è pieno, come le
+   etichette dei tipi di lavoro; la parola accanto c'è comunque. */
+.filtri-irrigazione { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.filtri-irrigazione button[aria-pressed="true"] { background: var(--inchiostro); color: #fff; border-color: var(--inchiostro); }
+.filtri-irrigazione button[aria-pressed="true"] .meta { color: inherit; }
+#articoli-irrigazione select { max-width: 140px; }
+#articoli-irrigazione td.num, #articoli-irrigazione th.num { white-space: nowrap; padding-left: 14px; }
+#articoli-irrigazione input[aria-label="descrizione"] { min-width: 300px; }
 .avvertenza {
   background: #fdf6e3; border: 1px solid #ecdca8; color: #8a6d1f;
   border-radius: var(--radius-sm); padding: 10px 13px; font-size: 0.86rem; margin-top: 12px;
@@ -972,6 +980,7 @@ const FILE_FRASI = 'frasi-preventivo.json';
 // dell'ufficio come il listino, ma in un file suo — sono centinaia di articoli, e il
 // listino viaggia fino al telefono per chi paga sul posto.
 const FILE_LISTINO_IRRIGAZIONE = 'listino-irrigazione.json';
+const FILE_CATALOGO_IRRIGAZIONE = 'catalogo-irrigazione.json';
 const FILE_IMPOSTAZIONI = 'impostazioni.json';
 const FILE_LAVAGNA = 'lavagna.json';
 // L'agenda che l'ufficio manda in cantiere: la scrive qui, il telefono la legge
@@ -1280,6 +1289,8 @@ async function leggiTuttaLaCartella() {
   LISTINO = await caricaListino();
   FRASI = await caricaFrasi();
   IRRIGAZIONE = await caricaListinoIrrigazione();
+  CATALOGO_IRR = await caricaCatalogoIrrigazione();
+  unisciCatalogoIrrigazione();
   ARCHIVIO = await caricaArchivio();
   ARRIVI = await caricaArrivi();
   RILIEVI = await caricaRilievi();
@@ -1339,7 +1350,7 @@ async function copiaDelGiorno() {
     const giorno = await sottocartella(copie, oggi, true);
     // Il catalogo del tool dell'irrigazione lo scrive il tool, ma sta nella stessa
     // cartella ed è lavoro dell'ufficio come il listino: entra nella copia anche lui.
-    for (const nome of [FILE_LAVAGNA, FILE_CLIENTI, FILE_LISTINO, FILE_IMPOSTAZIONI, FILE_FRASI, FILE_LISTINO_IRRIGAZIONE, 'catalogo-irrigazione.json']) {
+    for (const nome of [FILE_LAVAGNA, FILE_CLIENTI, FILE_LISTINO, FILE_IMPOSTAZIONI, FILE_FRASI, FILE_LISTINO_IRRIGAZIONE, FILE_CATALOGO_IRRIGAZIONE]) {
       // Copiare un file che non si legge vorrebbe dire tenersi la copia rotta.
       if (NON_LETTI.has(nome) || !(await esisteFile(CARTELLA, nome))) continue;
       await scriviTesto(giorno, nome, await leggiTesto(CARTELLA, nome));
@@ -2875,6 +2886,16 @@ function riassuntoRicontrolla() {
 // La più recente per prima. Le righe sono poche e corte apposta: un elenco lungo
 // non si legge, e quello che non si legge tanto vale non scriverlo.
 const NOVITA = [
+  {
+    versione: '2026-12-11',
+    data: '2026-12-11',
+    titolo: 'I pezzi dell\'irrigazione in una tabella sola',
+    righe: [
+      'In **Listino › Irrigazione** ci sono adesso tutti i pezzi del **catalogo del tool**, insieme ai prezzi del fornitore: quelli senza prezzo d\'acquisto restano lì da completare.',
+      'Ogni pezzo ha una **categoria** — Irrigatori, Tubi, Raccorderia, Pozzetto — e in cima si filtra per categoria. Accanto al prezzo d\'acquisto c\'è quello **per il cliente**, col ricarico, uguale per tutti.',
+      'Un **pezzo nuovo** si aggiunge da qui: con una categoria finisce anche nel catalogo del tool, senza aprirlo. Per un **irrigatore nuovo** spunta «da completare nel tool»: aprendo 💧 Irrigazione ti chiede serie, arco, raggio e portata.',
+    ],
+  },
   {
     versione: '2026-12-10',
     data: '2026-12-10',
@@ -5827,7 +5848,7 @@ function avvisoRicarico(r) {
   if (!materiali.length) return '';
   const conCosto = materiali.filter(c => c.costo !== '' && c.costo != null);
   if (!conCosto.length) return ' · nessun materiale ha un prezzo d\'acquisto: il ricarico non ha su cosa lavorare. ' +
-    'Importa il listino del fornitore nella pagina Listino, in «Irrigazione · prezzi d\'acquisto»';
+    'Importa il listino del fornitore nella pagina Listino, in «Irrigazione · i pezzi e i prezzi d\'acquisto»';
   if (conCosto.every(c => c.prezzoMano)) return ' · i prezzi sono tutti scritti a mano, e il ricarico non li tocca';
   return '';
 }
@@ -9937,17 +9958,23 @@ async function caricaListinoIrrigazione() {
 }
 
 async function salvaListinoIrrigazione() {
+  // Prima il catalogo: le righe che ci finiscono non servono più nel listino senza un prezzo.
+  const catalogoFatto = await scriviNelCatalogoIrrigazione();
   try {
     await scriviTesto(CARTELLA, FILE_LISTINO_IRRIGAZIONE, JSON.stringify({ tipo: 'listino-irrigazione', versione: 1,
-      aggiornato: new Date().toISOString(), ricarico: IRRIGAZIONE.ricarico, articoli: IRRIGAZIONE.articoli }, null, 2));
+      aggiornato: new Date().toISOString(), ricarico: IRRIGAZIONE.ricarico,
+      articoli: IRRIGAZIONE.articoli.filter(a => a.costo !== '' || (!a.inCatalogo && !a.soloCatalogo))
+        .map(a => ({ codice: a.codice, descrizione: a.descrizione, unita: a.unita, costo: a.costo })) }, null, 2));
   } catch (e) {
     avvisa('Non ho potuto salvare il listino dell\'irrigazione: ' + e.message, true);
     return false;
   }
-  IRRIGAZIONE_DA_SALVARE = false;
+  // Un catalogo che non si è potuto scrivere tiene le righe da mandare: a una
+  // rilettura della cartella sparirebbero, e con loro le categorie scelte.
+  IRRIGAZIONE_DA_SALVARE = !catalogoFatto;
   disegna();
-  avvisa('Listino dell\'irrigazione salvato');
-  return true;
+  if (catalogoFatto) avvisa('Listino dell\'irrigazione salvato');
+  return catalogoFatto;
 }
 
 const pulisciTesto = t => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -10005,8 +10032,10 @@ async function importaListinoIrrigazione(file) {
     const gia = n.codice ? IRRIGAZIONE.articoli.find(a => pulisciTesto(a.codice) === pulisciTesto(n.codice)) : null;
     if (gia) {
       gia.costo = n.costo;
-      if (n.descrizione) gia.descrizione = n.descrizione;
-      if (n.unita) gia.unita = n.unita;
+      // Un pezzo del catalogo tiene il nome che ha lì: è quello che si legge nel tool.
+      if (n.descrizione && !gia.inCatalogo) gia.descrizione = n.descrizione;
+      if (n.unita && !gia.inCatalogo) gia.unita = n.unita;
+      gia.soloCatalogo = false;
       aggiornati++;
     } else {
       IRRIGAZIONE.articoli.push(n);
@@ -10025,39 +10054,287 @@ function segnaIrrigazioneDaSalvare() {
   if (el) el.style.display = 'block';
 }
 
+// Codice, nome, unità e categoria vanno anche nel catalogo del tool, al Salva: la
+// riga si segna «toccata», e a una rilettura della cartella il catalogo non la ricopre.
 function modificaArticoloIrrigazione(j, campo, valore) {
   const a = IRRIGAZIONE.articoli[j];
   if (!a) return;
-  a[campo] = campo === 'costo' ? prezzoDaListinoFornitore(valore) : valore;
+  if (campo === 'costo') {
+    a.costo = prezzoDaListinoFornitore(valore);
+    if (a.costo !== '') a.soloCatalogo = false;
+    const el = document.getElementById('ricaricato-irr-' + j);
+    if (el) el.textContent = formattaEuro(prezzoRicaricatoIrrigazione(a));
+  } else {
+    a[campo] = campo === 'daCompletare' ? !!valore : valore;
+    a.toccato = true;
+    if (campo === 'categoria') {
+      const tr = document.querySelector('#articoli-irrigazione tr[data-riga="' + j + '"]');
+      if (tr) {
+        tr.dataset.categoria = valore || '-';
+        const sp = tr.querySelector('.da-completare-irr');
+        if (sp) sp.style.display = valore === 'Irrigatori' && !a.regola ? '' : 'none';
+      }
+      if (valore !== 'Irrigatori') a.daCompletare = false;
+    }
+  }
   segnaIrrigazioneDaSalvare();
 }
 
+// Il ricarico è uno per tutti i pezzi: la colonna «per il cliente» lo segue mentre si scrive.
 function modificaRicaricoIrrigazione(valore) {
   IRRIGAZIONE.ricarico = String(valore).trim() === '' ? '' : numeroScritto(valore);
+  IRRIGAZIONE.articoli.forEach((a, j) => {
+    const el = document.getElementById('ricaricato-irr-' + j);
+    if (el) el.textContent = formattaEuro(prezzoRicaricatoIrrigazione(a));
+  });
   segnaIrrigazioneDaSalvare();
+}
+
+function prezzoRicaricatoIrrigazione(a) {
+  if (!a || a.costo === '' || a.costo == null) return '';
+  return alCentesimoUfficio(a.costo * (1 + numeroDaTesto(IRRIGAZIONE.ricarico) / 100));
 }
 
 function aggiungiArticoloIrrigazione(codice, descrizione, unita) {
-  IRRIGAZIONE.articoli.unshift({ codice: codice || '', descrizione: descrizione || '', unita: unita || 'n', costo: '' });
+  IRRIGAZIONE.articoli.unshift({ codice: codice || '', descrizione: descrizione || '', unita: unita || 'n', costo: '', categoria: '' });
   IRRIGAZIONE_DA_SALVARE = true;
+  FILTRO_IRRIGAZIONE = '';
   disegnaListino();
 }
 
+// Un pezzo che il tool conta da solo resta nel catalogo: qui perde solo il prezzo.
+// Gli altri escono anche dal catalogo, al Salva.
 function togliArticoloIrrigazione(j) {
   const a = IRRIGAZIONE.articoli[j];
-  if (!a) return;
-  if (!confirm('Togliere «' + (a.descrizione || a.codice || 'senza nome') + '» dal listino dell\'irrigazione?')) return;
-  IRRIGAZIONE.articoli.splice(j, 1);
+  if (!a || a.ugello) return;
+  const nome = a.descrizione || a.codice || 'senza nome';
+  if (a.regola) {
+    if (!confirm('«' + nome + '» il tool lo conta da solo (' + a.regola + '), quindi resta nel suo catalogo. ' +
+      'Tolgo solo il prezzo d\'acquisto?')) return;
+    a.costo = '';
+  } else {
+    if (!confirm('Togliere «' + nome + '» dal listino dell\'irrigazione' + (a.inCatalogo ? ' e dal catalogo del tool' : '') + '?')) return;
+    if (a.inCatalogo) IRR_TOLTI.push(ORIGINE_IRR.get(a) || chiaveCatalogoIrr(a));
+    IRRIGAZIONE.articoli.splice(j, 1);
+  }
   IRRIGAZIONE_DA_SALVARE = true;
   disegnaListino();
 }
 
 // Si nascondono le righe, non si ridisegna: il campo della ricerca resta sotto le dita.
+let CERCA_IRRIGAZIONE = '';
 function cercaArticoliIrrigazione(testo) {
-  const t = pulisciTesto(testo);
+  CERCA_IRRIGAZIONE = pulisciTesto(testo);
+  filtraArticoliIrrigazione();
+}
+function filtraCategoriaIrrigazione(c) {
+  FILTRO_IRRIGAZIONE = c;
+  document.querySelectorAll('.filtri-irrigazione button').forEach(b =>
+    b.setAttribute('aria-pressed', b.dataset.categoria === c ? 'true' : 'false'));
+  filtraArticoliIrrigazione();
+}
+function filtraArticoliIrrigazione() {
+  const t = CERCA_IRRIGAZIONE, f = FILTRO_IRRIGAZIONE;
   document.querySelectorAll('#articoli-irrigazione tr[data-cerca]').forEach(tr => {
-    tr.style.display = !t || tr.dataset.cerca.includes(t) ? '' : 'none';
+    const visibile = (!t || tr.dataset.cerca.includes(t)) && (!f || tr.dataset.categoria === f);
+    tr.style.display = visibile ? '' : 'none';
   });
+}
+
+// ── IL CATALOGO DEL TOOL, NEL LISTINO ──
+// Il catalogo dei pezzi sta in catalogo-irrigazione.json, scritto dal tool dei settori;
+// i prezzi d'acquisto stanno qui, nel listino. Sono due file e due autori, ma una
+// tabella sola: un giunto nuovo si aggiunge da qui, con la sua categoria e il suo
+// prezzo, senza aprire il tool. Il catalogo non si riscrive mai intero: al Salva si
+// rilegge e si cambiano solo le righe toccate qui, così quello che il tool ci ha
+// scritto nel frattempo — un ugello, una regola — resta. Le regole del catalogo
+// (Per, Ogni, Quanti) e gli ugelli si cambiano solo nel tool.
+const VERSIONE_CATALOGO_IRRIGAZIONE = 1;
+const CATEGORIE_IRRIGAZIONE = ['Irrigatori', 'Tubi', 'Raccorderia', 'Pozzetto'];
+let CATALOGO_IRR = null;
+let FILTRO_IRRIGAZIONE = '';
+let IRR_TOLTI = [];
+// La chiave che una riga aveva nel catalogo quando è stata letta: se qui le si
+// cambia il codice, il catalogo va corretto su quella, non su una nuova.
+const ORIGINE_IRR = new WeakMap();
+
+// Le stesse regole del tool: il codice, o il nome.
+const chiaveCatalogoIrr = m => (m.codice ? 'c:' + m.codice : 'd:' + m.descrizione).toLowerCase().trim();
+const numeroIrrigazione = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
+function categoriaIrrigazione(t) {
+  const x = String(t || '').trim();
+  return CATEGORIE_IRRIGAZIONE.find(c => c.toLowerCase() === x.toLowerCase()) || x;
+}
+
+// Il catalogo materiali è testo, come lo si scrive nel tool: Codice;Descrizione;
+// Unità;Per;Ogni;Quanti;Categoria. Letto e riscritto qui deve uscire uguale a come
+// lo scrive il tool, o ogni Salva dell'ufficio cambierebbe righe che non ha toccato.
+function materialiCatalogoIrrigazione(testo) {
+  const out = [];
+  String(testo || '').split(/\r?\n/).forEach((riga, i) => {
+    if (!riga.trim()) return;
+    const c = riga.split(riga.includes('\t') ? '\t' : ';').map(x => x.trim());
+    if (c.length < 3 || !c[1] || (i === 0 && /^codice$/i.test(c[0]))) return;
+    out.push({ codice: c[0] || '', descrizione: c[1], unita: c[2] || 'n', per: (c[3] || '').trim(),
+      ogni: Math.max(1, numeroIrrigazione(c[4]) || 1), quanti: numeroIrrigazione(c[5]) || 1, categoria: categoriaIrrigazione(c[6]) });
+  });
+  return out;
+}
+const testoMaterialiIrrigazione = lista => 'Codice;Descrizione;Unità;Per;Ogni;Quanti;Categoria\n' + lista.map(m =>
+  [m.codice, m.descrizione, m.unita, m.per, m.per ? m.ogni : '', m.per ? String(m.quanti).replace('.', ',') : '',
+    m.categoria || ''].join(';')).join('\n');
+
+// Gli ugelli col codice del fornitore: col nome con cui il tool li manda al
+// preventivo, «Ugello Hunter Rotator MP2000 Nero». Senza codice non si elencano: il
+// catalogo di partenza ne ha un centinaio, e il prezzo si cerca per codice.
+function ugelliCatalogoIrrigazione(testo) {
+  const visti = new Map();
+  String(testo || '').split(/\r?\n/).forEach(riga => {
+    const c = riga.split(riga.includes('\t') ? '\t' : ';').map(x => x.trim());
+    if (c.length < 8 || !c[7] || /^codice$/i.test(c[7])) return;
+    const colore = c[2] && !c[1].toLowerCase().includes(c[2].toLowerCase()) ? ' ' + c[2] : '';
+    if (!visti.has(c[7].toLowerCase())) visti.set(c[7].toLowerCase(),
+      { codice: c[7], descrizione: 'Ugello ' + c[0] + ' ' + c[1] + colore, unita: 'n' });
+  });
+  return [...visti.values()];
+}
+
+function leggiCatalogoIrrigazione(testo) {
+  let d;
+  try { d = JSON.parse(testo); } catch { throw new Error('il file non è leggibile'); }
+  if (!d || d.tipo !== 'catalogo-irrigazione') throw new Error('non è il catalogo dell\'irrigazione');
+  if (d.versione !== VERSIONE_CATALOGO_IRRIGAZIONE) throw new Error('è un catalogo della versione ' + d.versione +
+    ', e questo ufficio legge la ' + VERSIONE_CATALOGO_IRRIGAZIONE + ': aggiorna la pagina');
+  if (typeof d.ugelli !== 'string' || typeof d.materiali !== 'string') throw new Error('il catalogo è incompleto');
+  return d;
+}
+
+function catalogoIrrigazioneDa(d) {
+  return { doc: d, materiali: materialiCatalogoIrrigazione(d.materiali), ugelli: ugelliCatalogoIrrigazione(d.ugelli),
+    daCompletare: (Array.isArray(d.daCompletare) ? d.daCompletare : []).filter(x => x && (x.codice || x.descrizione)) };
+}
+
+// Assente vuol dire che il tool non l'ha ancora messo nella cartella; illeggibile si
+// dice, e non si riscrive.
+async function caricaCatalogoIrrigazione() {
+  if (!(await esisteFile(CARTELLA, FILE_CATALOGO_IRRIGAZIONE))) return null;
+  try {
+    return catalogoIrrigazioneDa(leggiCatalogoIrrigazione(await leggiTesto(CARTELLA, FILE_CATALOGO_IRRIGAZIONE)));
+  } catch (e) {
+    await fileNonLetto(FILE_CATALOGO_IRRIGAZIONE, e);
+    return null;
+  }
+}
+
+// I pezzi del catalogo entrano nella tabella del listino: quelli che il listino ha
+// già prendono la categoria, gli altri arrivano senza prezzo, da completare. Una riga
+// toccata qui e non ancora salvata resta com'è.
+function unisciCatalogoIrrigazione() {
+  IRRIGAZIONE.articoli = IRRIGAZIONE.articoli.filter(a => !a.soloCatalogo || a.toccato);
+  IRRIGAZIONE.articoli.forEach(a => {
+    if (a.toccato) return;
+    Object.assign(a, { categoria: '', categoriaLetta: '', inCatalogo: false, ugello: false, daCompletare: false, regola: '' });
+    ORIGINE_IRR.delete(a);
+  });
+  if (!CATALOGO_IRR) return;
+  const perChiave = new Map(IRRIGAZIONE.articoli.map(a => [chiaveCatalogoIrr(a), a]));
+  // Quello tolto qui, o a cui qui si è cambiato il codice, non torna dal catalogo
+  // finché il Salva non l'ha scritto: tornerebbe doppio.
+  const lasciati = new Set(IRR_TOLTI.concat(IRRIGAZIONE.articoli.filter(a => a.toccato).map(a => ORIGINE_IRR.get(a)).filter(Boolean)));
+  const metti = (m, cosa) => {
+    const k = chiaveCatalogoIrr(m);
+    let a = perChiave.get(k);
+    if (!a && lasciati.has(k)) return;
+    if (a && a.toccato) return;
+    if (!a) {
+      a = { codice: m.codice || '', descrizione: m.descrizione || m.codice, unita: m.unita || 'n', costo: '', soloCatalogo: true };
+      IRRIGAZIONE.articoli.push(a);
+      perChiave.set(k, a);
+    } else if (!a.inCatalogo) {
+      a.descrizione = m.descrizione || a.descrizione;
+      a.unita = m.unita || a.unita;
+    }
+    // Lo stesso pezzo con più regole — il corpo statico per tre serie — è una riga sola.
+    const regole = [a.regola, cosa.regola].filter(Boolean);
+    Object.assign(a, cosa, { inCatalogo: true, categoriaLetta: cosa.categoria, regola: [...new Set(regole)].join(', ') });
+    ORIGINE_IRR.set(a, k);
+  };
+  CATALOGO_IRR.materiali.forEach(m => metti(m, { categoria: m.categoria || '', regola: m.per ? 'per ' + m.per : '' }));
+  CATALOGO_IRR.ugelli.forEach(u => metti(u, { categoria: 'Irrigatori', ugello: true }));
+  CATALOGO_IRR.daCompletare.forEach(x => metti(x, { categoria: 'Irrigatori', daCompletare: true }));
+}
+
+// Al Salva: si rilegge il catalogo e si cambiano solo le righe toccate qui. Un
+// irrigatore «da completare nel tool» non va fra i materiali: va in daCompletare, e
+// il tool all'apertura chiede serie, arco, raggio e portata.
+async function scriviNelCatalogoIrrigazione() {
+  const toccati = IRRIGAZIONE.articoli.filter(a => a.toccato && !a.ugello);
+  if (!toccati.length && !IRR_TOLTI.length) return true;
+  if (NON_LETTI.has(FILE_CATALOGO_IRRIGAZIONE)) {
+    avvisa(FILE_CATALOGO_IRRIGAZIONE + ' non si legge: le categorie e i pezzi nuovi non sono andati nel catalogo del tool', true);
+    return false;
+  }
+  let d;
+  try {
+    if (!(await esisteFile(CARTELLA, FILE_CATALOGO_IRRIGAZIONE))) {
+      avvisa('Il catalogo del tool non è ancora nella cartella: apri una volta il tool dell\'irrigazione (💧 Irrigazione) ' +
+        'da questo PC, poi premi di nuovo Salva. I prezzi sono salvati.', true);
+      return false;
+    }
+    d = leggiCatalogoIrrigazione(await leggiTesto(CARTELLA, FILE_CATALOGO_IRRIGAZIONE));
+  } catch (e) {
+    await fileNonLetto(FILE_CATALOGO_IRRIGAZIONE, e);
+    avvisa(FILE_CATALOGO_IRRIGAZIONE + ' non si legge (' + e.message + '): non lo riscrivo', true);
+    return false;
+  }
+  let materiali = materialiCatalogoIrrigazione(d.materiali);
+  let daCompletare = (Array.isArray(d.daCompletare) ? d.daCompletare : []).slice();
+  // Un pezzo con una regola il tool lo conta da solo: resta, anche tolto qui.
+  IRR_TOLTI.forEach(k => {
+    materiali = materiali.filter(m => chiaveCatalogoIrr(m) !== k || m.per);
+    daCompletare = daCompletare.filter(x => chiaveCatalogoIrr(x) !== k);
+  });
+  toccati.forEach(a => {
+    const ora = chiaveCatalogoIrr(a), prima = ORIGINE_IRR.get(a) || ora;
+    const suo = m => { const k = chiaveCatalogoIrr(m); return k === prima || k === ora; };
+    const nuovo = { codice: a.codice || '', descrizione: a.descrizione || a.codice, unita: a.unita || 'n' };
+    if (!nuovo.descrizione) return;
+    daCompletare = daCompletare.filter(x => !suo(x));
+    if (a.categoria === 'Irrigatori' && a.daCompletare && !a.regola) {
+      materiali = materiali.filter(m => !suo(m) || m.per);
+      daCompletare.push(nuovo);
+      return;
+    }
+    const dentro = materiali.filter(suo);
+    if (a.categoria) {
+      if (dentro.length) dentro.forEach(m => Object.assign(m, nuovo, { categoria: a.categoria }));
+      else materiali.push({ ...nuovo, per: '', ogni: 1, quanti: 1, categoria: a.categoria });
+    } else {
+      // Tolta la categoria, il pezzo esce dal catalogo e resta un articolo del
+      // listino. Uno che nel catalogo stava già senza — i cataloghi di prima non
+      // l'avevano — resta dov'è: corretto qui il codice, non deve sparire dal tool.
+      if (a.categoriaLetta) materiali = materiali.filter(m => !suo(m) || m.per);
+      materiali.forEach(m => { if (suo(m)) Object.assign(m, nuovo, { categoria: '' }); });
+    }
+  });
+  // Niente di cambiato, niente da scrivere: un file riscritto uguale, con l'ora
+  // nuova, il tool lo leggerebbe come cambiato da un altro mentre ci lavora.
+  const uguale = testoMaterialiIrrigazione(materiali) === testoMaterialiIrrigazione(materialiCatalogoIrrigazione(d.materiali)) &&
+    JSON.stringify(daCompletare) === JSON.stringify(Array.isArray(d.daCompletare) ? d.daCompletare : []);
+  const scritto = uguale ? d : { ...d, aggiornato: new Date().toISOString(), materiali: testoMaterialiIrrigazione(materiali), daCompletare };
+  if (!uguale) {
+    try {
+      await scriviTesto(CARTELLA, FILE_CATALOGO_IRRIGAZIONE, JSON.stringify(scritto, null, 1));
+    } catch (e) {
+      avvisa('Non ho potuto scrivere il catalogo del tool: ' + e.message, true);
+      return false;
+    }
+  }
+  IRRIGAZIONE.articoli.forEach(a => { delete a.toccato; });
+  IRR_TOLTI = [];
+  CATALOGO_IRR = catalogoIrrigazioneDa(scritto);
+  unisciCatalogoIrrigazione();
+  return true;
 }
 
 // Gli articoli dei preventivi che il listino non conosce: senza questo elenco te
@@ -10075,39 +10352,71 @@ function articoliIrrigazioneMancanti() {
 }
 
 function sezioneListinoIrrigazione() {
-  let html = '<div class="scheda" id="listino-irrigazione"><div class="titolo-sezione">Irrigazione · prezzi d\'acquisto</div>';
-  html += '<p class="meta">I materiali che il tool dei settori conta dal progetto, col <strong>codice del fornitore</strong>: ' +
-    'è da lì che il preventivo trova il prezzo. Sono prezzi d\'acquisto; quello per il cliente esce nel preventivo ' +
-    'col ricarico, che sulla riga dell\'impianto si cambia.</p>';
+  let html = '<div class="scheda" id="listino-irrigazione"><div class="titolo-sezione">Irrigazione · i pezzi e i prezzi d\'acquisto</div>';
+  html += '<p class="meta">I pezzi del <strong>catalogo del tool</strong> dei settori e i prezzi del fornitore, per ' +
+    '<strong>codice</strong>: è da lì che il preventivo trova il prezzo. Un pezzo con una categoria è anche nel catalogo ' +
+    'del tool, e si aggiunge da qui. Il prezzo per il cliente è l\'acquisto più il ricarico, uguale per tutti.</p>';
+  if (!CATALOGO_IRR && !NON_LETTI.has(FILE_CATALOGO_IRRIGAZIONE)) {
+    html += '<p class="avvertenza">Il catalogo del tool non è ancora nella cartella: apri una volta 💧 Irrigazione ' +
+      'da questo PC, e i suoi pezzi compaiono qui.</p>';
+  }
   html += '<div id="irrigazione-da-salvare" class="avvertenza" style="display:' + (IRRIGAZIONE_DA_SALVARE ? 'block' : 'none') + '">' +
     'Ci sono modifiche non ancora scritte su file. Restano qui finché premi Salva.</div>';
-  html += '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:8px 0"><label style="white-space:nowrap">Ricarico di partenza ' +
+  html += '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:8px 0"><label style="white-space:nowrap">Ricarico ' +
     '<input type="text" inputmode="decimal" class="stretto" id="ricarico-irrigazione" value="' +
     perValore(formattaQuantita(IRRIGAZIONE.ricarico)) + '" oninput="modificaRicaricoIrrigazione(this.value)"> %</label> ' +
-    '<input type="text" placeholder="Cerca per codice o nome" oninput="cercaArticoliIrrigazione(this.value)" ' +
-      'style="max-width:280px" aria-label="cerca articolo"></div>';
-  html += '<table class="elenco" id="articoli-irrigazione"><thead><tr><th>Codice</th><th>Descrizione</th><th>Unità</th>' +
-    '<th class="num">Acquisto</th><th></th></tr></thead><tbody>';
+    '<input type="text" placeholder="Cerca per codice o nome" value="' + perValore(CERCA_IRRIGAZIONE) + '" ' +
+      'oninput="cercaArticoliIrrigazione(this.value)" style="max-width:280px" aria-label="cerca articolo"></div>';
+  const quanti = c => IRRIGAZIONE.articoli.filter(a => (a.categoria || '-') === c).length;
+  html += '<div class="filtri-irrigazione" role="group" aria-label="categoria">' +
+    [['', 'Tutti', IRRIGAZIONE.articoli.length]].concat(CATEGORIE_IRRIGAZIONE.map(c => [c, c, quanti(c)]), [['-', 'Senza categoria', quanti('-')]])
+      .map(([c, nome, n]) => '<button class="secondaria piccola" data-categoria="' + perValore(c) + '" aria-pressed="' +
+        (FILTRO_IRRIGAZIONE === c) + '" onclick="filtraCategoriaIrrigazione(\'' + perOnclick(c) + '\')">' + perValore(nome) +
+        ' <span class="meta">' + n + '</span></button>').join('') + '</div>';
+  html += '<div style="overflow-x:auto"><table class="elenco" id="articoli-irrigazione"><thead><tr><th>Codice</th><th>Descrizione</th>' +
+    '<th>Unità</th><th>Categoria</th><th class="num">Acquisto</th><th class="num">Per il cliente</th><th></th></tr></thead><tbody>';
   if (!IRRIGAZIONE.articoli.length) {
-    html += '<tr><td colspan="5"><div class="vuoto-elenco">Nessun articolo. Importa il listino del fornitore ' +
+    html += '<tr><td colspan="7"><div class="vuoto-elenco">Nessun articolo. Importa il listino del fornitore ' +
       '(Codice;Descrizione;Unità;Prezzo, da Excel salvato come CSV) o aggiungili uno per uno.</div></td></tr>';
   }
   IRRIGAZIONE.articoli.forEach((a, j) => {
-    html += '<tr data-cerca="' + perValore(pulisciTesto(a.codice + ' ' + a.descrizione)) + '">' +
-      '<td><input type="text" style="width:130px" value="' + perValore(a.codice) + '" ' +
-        'oninput="modificaArticoloIrrigazione(' + j + ', \'codice\', this.value)" aria-label="codice"></td>' +
-      '<td><input type="text" value="' + perValore(a.descrizione) + '" ' +
-        'oninput="modificaArticoloIrrigazione(' + j + ', \'descrizione\', this.value)" aria-label="descrizione"></td>' +
-      '<td><input type="text" style="width:60px" value="' + perValore(a.unita) + '" ' +
-        'oninput="modificaArticoloIrrigazione(' + j + ', \'unita\', this.value)" aria-label="unità"></td>' +
-      '<td class="num"><input type="text" inputmode="decimal" class="prezzo' + (a.costo === '' ? ' vuoto' : '') + '" value="' +
+    const cat = a.categoria || '-';
+    const visibile = (!CERCA_IRRIGAZIONE || pulisciTesto(a.codice + ' ' + a.descrizione).includes(CERCA_IRRIGAZIONE)) &&
+      (!FILTRO_IRRIGAZIONE || FILTRO_IRRIGAZIONE === cat);
+    html += '<tr data-riga="' + j + '" data-categoria="' + perValore(cat) + '" data-cerca="' +
+      perValore(pulisciTesto(a.codice + ' ' + a.descrizione)) + '"' + (visibile ? '' : ' style="display:none"') + '>';
+    const prezzi = '<td class="num"><input type="text" inputmode="decimal" class="prezzo' + (a.costo === '' ? ' vuoto' : '') + '" value="' +
         perValore(formattaQuantita(a.costo)) + '" oninput="modificaArticoloIrrigazione(' + j + ', \'costo\', this.value)" ' +
         'aria-label="prezzo d\'acquisto"></td>' +
-      '<td class="num"><button class="pericolo piccola" onclick="togliArticoloIrrigazione(' + j + ')">✕</button></td></tr>';
+      '<td class="num" id="ricaricato-irr-' + j + '">' + formattaEuro(prezzoRicaricatoIrrigazione(a)) + '</td>';
+    if (a.ugello) {
+      // Un ugello si cambia nel tool: è una riga della distinta, con portata e arco.
+      html += '<td>' + perValore(a.codice) + '</td><td>' + perValore(a.descrizione) +
+        '<div class="meta">ugello: si cambia nel tool</div></td><td>' + perValore(a.unita) + '</td><td>Irrigatori</td>' + prezzi + '<td></td></tr>';
+      return;
+    }
+    const nota = a.regola ? 'il tool lo conta da solo: ' + a.regola : '';
+    html += '<td><input type="text" style="width:130px" value="' + perValore(a.codice) + '" ' +
+        'oninput="modificaArticoloIrrigazione(' + j + ', \'codice\', this.value)" aria-label="codice"></td>' +
+      '<td><input type="text" value="' + perValore(a.descrizione) + '" ' +
+        'oninput="modificaArticoloIrrigazione(' + j + ', \'descrizione\', this.value)" aria-label="descrizione">' +
+        (nota ? '<div class="meta">' + perValore(nota) + '</div>' : '') + '</td>' +
+      '<td><input type="text" style="width:60px" value="' + perValore(a.unita) + '" ' +
+        'oninput="modificaArticoloIrrigazione(' + j + ', \'unita\', this.value)" aria-label="unità"></td>' +
+      '<td><select onchange="modificaArticoloIrrigazione(' + j + ', \'categoria\', this.value)" aria-label="categoria">' +
+        '<option value="">—</option>' + CATEGORIE_IRRIGAZIONE.map(c => '<option' + (a.categoria === c ? ' selected' : '') + '>' + c + '</option>').join('') +
+        (a.categoria && !CATEGORIE_IRRIGAZIONE.includes(a.categoria) ? '<option selected>' + perValore(a.categoria) + '</option>' : '') +
+        '</select><label class="da-completare-irr meta" style="display:' + (a.categoria === 'Irrigatori' && !a.regola ? '' : 'none') +
+        ';white-space:nowrap"><input type="checkbox"' + (a.daCompletare ? ' checked' : '') +
+        ' onchange="modificaArticoloIrrigazione(' + j + ', \'daCompletare\', this.checked)"> da completare nel tool</label></td>' +
+      prezzi +
+      '<td class="num"><button class="pericolo piccola" onclick="togliArticoloIrrigazione(' + j + ')" aria-label="togli">✕</button></td></tr>';
   });
-  html += '</tbody></table>';
+  html += '</tbody></table></div>';
+  html += '<p class="meta">«Da completare nel tool» è per un irrigatore nuovo: aprendo 💧 Irrigazione, il tool chiede serie, arco, ' +
+    'raggio e portata per la distinta.</p>';
   html += '<div class="bottoni">' +
-    '<button class="secondaria" onclick="aggiungiArticoloIrrigazione()">+ Aggiungi un articolo</button>' +
+    '<button class="secondaria" onclick="aggiungiArticoloIrrigazione()">+ Aggiungi un pezzo</button>' +
     '<label class="secondaria bottone-file">Importa il listino del fornitore (CSV)<input type="file" accept=".csv,.txt" ' +
       'onchange="importaListinoIrrigazione(this.files[0]); this.value=\'\'" style="display:none"></label>' +
     '<button class="principale" onclick="salvaListinoIrrigazione()">Salva</button></div>';

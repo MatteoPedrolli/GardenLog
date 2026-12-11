@@ -7516,6 +7516,249 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
   ok('il progetto di un altro cliente si chiede prima di usarlo', irrUff.altroCliente, JSON.stringify(irrUff));
   ok('un listino dell\'irrigazione che non si legge non si riscrive', irrUff.nonLetto, JSON.stringify(irrUff));
 
+  // ── IL CATALOGO DEL TOOL NEL LISTINO DELL'UFFICIO ──
+  // Una tabella sola per i pezzi: quelli del catalogo del tool e i prezzi del
+  // fornitore. Un pezzo con una categoria va anche nel catalogo, e il catalogo si
+  // rilegge e si cambia riga per riga: quello che il tool ci ha scritto nel
+  // frattempo resta.
+  const catUff = await pagU.evaluate(async () => {
+    const r = {};
+    const conferma = window.confirm, avvisaPrima = window.avvisa;
+    let avviso = '';
+    window.avvisa = t => { avviso = t; };
+    window.confirm = () => true;
+    const FILE = FILE_CATALOGO_IRRIGAZIONE;
+    const leggiCat = async () => JSON.parse(await leggiTesto(CARTELLA, FILE));
+    // Il catalogo come lo scriveva il tool fino a ieri: sei colonne, senza categoria.
+    await scriviTesto(CARTELLA, FILE, JSON.stringify({ tipo: 'catalogo-irrigazione', versione: 1, aggiornato: '2026-12-10T08:00:00Z',
+      ugelli: 'Serie;Modello;Colore;Arco;Pressione;Raggio;Portata;Codice\nHunter Rotator;MP2000;Nero;90°;2,8;4,5;1,2;MP2000-90\n' +
+        'Hunter PS;PS-10;;90°;2;3;2,5;',
+      materiali: 'Codice;Descrizione;Unità;Per;Ogni;Quanti\nPGV-101;Elettrovalvola 1";n;settore;1;1\n;Centralina;n;;;\n' +
+        ';Sensore pioggia;n;;;\nRT-1;Raccordo a T;n;irrigatore-1;1;1\n;Filtro a Y;n;;;\n;Valvola di sfiato;n;;;' }));
+    await importaListinoIrrigazione(new File(['PGV-101;Elettrovalvola PGV 1";n;28\nPE25;Tubo PE 25;m;0,90\nMP2000-90;Ugello;n;6,10\nHU-9;Filtro;n;9'], 'l.csv'));
+    IRRIGAZIONE.ricarico = 30; IRRIGAZIONE_DA_SALVARE = true;
+    await salvaListinoIrrigazione();
+    await ricarica();
+    vaiA('listino');
+    const riga = k => IRRIGAZIONE.articoli.find(a => (a.codice || a.descrizione) === k);
+    const indice = k => IRRIGAZIONE.articoli.indexOf(riga(k));
+    const tr = k => document.querySelector('#articoli-irrigazione tr[data-riga="' + indice(k) + '"]');
+    // Il pezzo del listino prende il nome e la regola dal catalogo; quello solo nel
+    // catalogo arriva senza prezzo; l'ugello col codice è un Irrigatore, e si cambia nel tool.
+    r.unita = riga('PGV-101').costo === 28 && riga('PGV-101').descrizione === 'Elettrovalvola 1"' &&
+      /per settore/.test(tr('PGV-101').textContent) && riga('Centralina').costo === '' && riga('RT-1').inCatalogo &&
+      riga('MP2000-90').ugello && riga('MP2000-90').costo === 6.1 && riga('MP2000-90').descrizione === 'Ugello Hunter Rotator MP2000 Nero' &&
+      !tr('MP2000-90').querySelector('input[aria-label="codice"]') && !tr('MP2000-90').querySelector('button') &&
+      tr('MP2000-90').textContent.includes('Irrigatori') && !IRRIGAZIONE.articoli.some(a => /PS-10/.test(a.descrizione));
+    // Il prezzo per il cliente: acquisto più il ricarico, uno per tutti, e segue mentre si scrive.
+    r.ricaricato = document.getElementById('ricaricato-irr-' + indice('PGV-101')).textContent === formattaEuro(36.4);
+    modificaRicaricoIrrigazione('50');
+    modificaArticoloIrrigazione(indice('PE25'), 'costo', '1');
+    r.segue = document.getElementById('ricaricato-irr-' + indice('PGV-101')).textContent === formattaEuro(42) &&
+      document.getElementById('ricaricato-irr-' + indice('PE25')).textContent === formattaEuro(1.5);
+    // Le modifiche: una categoria a un pezzo del fornitore, un codice e un prezzo a
+    // uno del catalogo, un giunto nuovo, un irrigatore da completare nel tool, uno tolto.
+    modificaArticoloIrrigazione(indice('PE25'), 'categoria', 'Tubi');
+    const jc = indice('Centralina');
+    modificaArticoloIrrigazione(jc, 'costo', '120');
+    modificaArticoloIrrigazione(jc, 'codice', 'XC-4');
+    modificaArticoloIrrigazione(jc, 'categoria', 'Pozzetto');
+    aggiungiArticoloIrrigazione();
+    modificaArticoloIrrigazione(0, 'codice', 'GN-1');
+    modificaArticoloIrrigazione(0, 'descrizione', 'Giunto 25');
+    modificaArticoloIrrigazione(0, 'categoria', 'Raccorderia');
+    modificaArticoloIrrigazione(0, 'costo', '1,5');
+    aggiungiArticoloIrrigazione();
+    modificaArticoloIrrigazione(0, 'codice', 'I-25');
+    modificaArticoloIrrigazione(0, 'descrizione', 'Irrigatore I-25');
+    const spunta = () => document.querySelector('#articoli-irrigazione tr[data-riga="0"] .da-completare-irr');
+    const nascostaPrima = spunta().style.display === 'none';
+    modificaArticoloIrrigazione(0, 'categoria', 'Irrigatori');
+    r.spunta = nascostaPrima && spunta().style.display === '';
+    modificaArticoloIrrigazione(0, 'daCompletare', true);
+    togliArticoloIrrigazione(indice('Sensore pioggia'));
+    // Un pezzo del catalogo di prima, senza categoria: corretto qui, non esce dal tool.
+    modificaArticoloIrrigazione(indice('Filtro a Y'), 'unita', 'pz');
+    modificaArticoloIrrigazione(indice('Valvola di sfiato'), 'categoria', 'Raccorderia');
+    // Una regola non si toglie dall'ufficio: il pezzo resta nel catalogo, perde il prezzo.
+    togliArticoloIrrigazione(indice('PGV-101'));
+    r.regolaResta = riga('PGV-101') && riga('PGV-101').costo === '';
+    // Intanto il tool scrive nel catalogo: un ugello e un pozzetto.
+    const intanto = await leggiCat();
+    intanto.ugelli += '\nNuovo;U2;;90°;2;3;1;U2X';
+    intanto.materiali += '\n;Pozzetto;n;settore;3;1';
+    intanto.aggiornato = '2026-12-10T09:00:00Z';
+    await scriviTesto(CARTELLA, FILE, JSON.stringify(intanto));
+    // Una rilettura della cartella prima di Salva non porta via niente.
+    await ricarica();
+    r.restaDaSalvare = riga('GN-1') && riga('XC-4') && riga('PE25').categoria === 'Tubi' && IRRIGAZIONE_DA_SALVARE &&
+      !riga('Centralina') && !riga('Sensore pioggia') && riga('Valvola di sfiato').categoria === 'Raccorderia';
+    r.salvato = await salvaListinoIrrigazione();
+    const cat = await leggiCat();
+    const mat = materialiCatalogoIrrigazione(cat.materiali);
+    const m = k => mat.find(x => (x.codice || x.descrizione) === k);
+    r.catalogo = cat.materiali.startsWith('Codice;Descrizione;Unità;Per;Ogni;Quanti;Categoria\n') &&
+      m('PE25') && m('PE25').categoria === 'Tubi' && m('XC-4') && m('XC-4').categoria === 'Pozzetto' && !m('Centralina') &&
+      m('GN-1').categoria === 'Raccorderia' && m('GN-1').descrizione === 'Giunto 25' && !m('Sensore pioggia') && !m('I-25') &&
+      m('PGV-101').per === 'settore' && m('RT-1').per === 'irrigatore-1' && m('Pozzetto') && cat.ugelli.includes('U2X') &&
+      m('Filtro a Y') && m('Filtro a Y').unita === 'pz' && m('Valvola di sfiato').categoria === 'Raccorderia' &&
+      cat.daCompletare.length === 1 && cat.daCompletare[0].codice === 'I-25' && cat.aggiornato !== '2026-12-10T09:00:00Z';
+    // Nel listino vanno i prezzi; i pezzi del catalogo senza prezzo non ci servono.
+    const listino = JSON.parse(await leggiTesto(CARTELLA, FILE_LISTINO_IRRIGAZIONE)).articoli;
+    const l = k => listino.find(a => a.codice === k);
+    r.listino = l('XC-4').costo === 120 && l('GN-1').costo === 1.5 && l('PE25').costo === 1 && !l('RT-1') && !l('PGV-101') &&
+      !listino.some(a => a.descrizione === 'Pozzetto') && !IRRIGAZIONE_DA_SALVARE;
+    // Riletto, tutto torna dalla cartella.
+    await ricarica();
+    vaiA('listino');
+    r.riletto = riga('PE25').categoria === 'Tubi' && riga('GN-1').costo === 1.5 && riga('I-25').daCompletare &&
+      riga('Pozzetto').regola === 'per settore' && riga('U2X') && riga('U2X').ugello;
+    // Le categorie filtrano senza ridisegnare, e la ricerca vale insieme.
+    filtraCategoriaIrrigazione('Tubi');
+    const visibili = () => [...document.querySelectorAll('#articoli-irrigazione tr[data-riga]')].filter(x => x.style.display !== 'none')
+      .map(x => IRRIGAZIONE.articoli[x.dataset.riga].codice || IRRIGAZIONE.articoli[x.dataset.riga].descrizione);
+    r.filtro = JSON.stringify(visibili()) === '["PE25"]' &&
+      document.querySelector('.filtri-irrigazione button[data-categoria="Tubi"]').getAttribute('aria-pressed') === 'true';
+    filtraCategoriaIrrigazione('Pozzetto');
+    cercaArticoliIrrigazione('xc');
+    r.cerca = JSON.stringify(visibili()) === '["XC-4"]';
+    cercaArticoliIrrigazione(''); filtraCategoriaIrrigazione('');
+    // Tolta la categoria, il pezzo esce dal catalogo e resta in listino col suo prezzo.
+    modificaArticoloIrrigazione(indice('GN-1'), 'categoria', '');
+    await salvaListinoIrrigazione();
+    r.tolta = !materialiCatalogoIrrigazione((await leggiCat()).materiali).some(x => x.codice === 'GN-1') &&
+      riga('GN-1') && riga('GN-1').costo === 1.5 && !riga('GN-1').inCatalogo;
+    // Un articolo che col catalogo non c'entra, corretto qui, non riscrive il catalogo.
+    const primaDi = (await leggiCat()).aggiornato;
+    modificaArticoloIrrigazione(indice('HU-9'), 'descrizione', 'Filtro a rete');
+    await salvaListinoIrrigazione();
+    r.nonRiscrive = (await leggiCat()).aggiornato === primaDi && riga('HU-9').descrizione === 'Filtro a rete';
+    window.__catalogoUfficio = await leggiTesto(CARTELLA, FILE);
+    // Un catalogo che c'è e non si legge non si riscrive, e lo dice.
+    await scriviTesto(CARTELLA, FILE, '{"tipo":"catalogo-irr');
+    await ricarica();
+    modificaArticoloIrrigazione(indice('PE25'), 'categoria', 'Raccorderia');
+    avviso = '';
+    r.rotto = !(await salvaListinoIrrigazione()) && /non si legge/.test(avviso) &&
+      (await leggiTesto(CARTELLA, FILE)) === '{"tipo":"catalogo-irr' && IRRIGAZIONE_DA_SALVARE;
+    // Senza catalogo nella cartella, si dice di aprire il tool una volta.
+    await CARTELLA.removeEntry(FILE);
+    await ricarica();
+    avviso = '';
+    r.manca = !(await salvaListinoIrrigazione()) && /apri una volta il tool/.test(avviso);
+    IRRIGAZIONE.articoli.forEach(a => { delete a.toccato; });
+    IRRIGAZIONE_DA_SALVARE = false;
+    await CARTELLA.removeEntry(FILE_LISTINO_IRRIGAZIONE);
+    await ricarica();
+    window.confirm = conferma; window.avvisa = avvisaPrima;
+    vaiA('preventivi');
+    return r;
+  });
+  ok('nel listino dell\'irrigazione ci sono i pezzi del catalogo del tool: nome e regola da lì, gli ugelli col codice fra gli Irrigatori',
+    catUff.unita, JSON.stringify(catUff));
+  ok('accanto al prezzo d\'acquisto c\'è quello per il cliente, col ricarico unico, che segue mentre si scrive',
+    catUff.ricaricato && catUff.segue, JSON.stringify(catUff));
+  ok('«da completare nel tool» compare solo per un Irrigatore', catUff.spunta, JSON.stringify(catUff));
+  ok('un pezzo che il tool conta da solo, tolto qui, resta nel catalogo e perde solo il prezzo', catUff.regolaResta, JSON.stringify(catUff));
+  ok('una rilettura della cartella prima di Salva non porta via le modifiche', catUff.restaDaSalvare, JSON.stringify(catUff));
+  ok('al Salva il catalogo si cambia riga per riga: categorie, pezzi nuovi e tolti, e quello scritto intanto dal tool resta',
+    catUff.salvato && catUff.catalogo, JSON.stringify(catUff));
+  ok('nel listino restano i prezzi, non i pezzi del catalogo senza prezzo', catUff.listino, JSON.stringify(catUff));
+  ok('riletta la cartella, categorie e prezzi tornano', catUff.riletto, JSON.stringify(catUff));
+  ok('le categorie filtrano la tabella, insieme alla ricerca', catUff.filtro && catUff.cerca, JSON.stringify(catUff));
+  ok('tolta la categoria, il pezzo esce dal catalogo e resta in listino col suo prezzo', catUff.tolta, JSON.stringify(catUff));
+  ok('un articolo che col catalogo non c\'entra, corretto, non riscrive il catalogo', catUff.nonRiscrive, JSON.stringify(catUff));
+  ok('un catalogo del tool che non si legge non si riscrive, e uno che manca si dice', catUff.rotto && catUff.manca, JSON.stringify(catUff));
+
+  // E il tool legge quello che l'ufficio ha scritto: le categorie, e l'irrigatore da
+  // completare, che chiede all'apertura.
+  const pagI2 = await ctxU.newPage();
+  const erroriI2 = [];
+  pagI2.on('pageerror', e => erroriI2.push(String(e)));
+  await pagI2.goto(BASE + 'irrigazione/', { waitUntil: 'load' });
+  const dalTool = await pagI2.evaluate(async testo => {
+    const r = {};
+    const pausa = ms => new Promise(ok => setTimeout(ok, ms));
+    const radice = await navigator.storage.getDirectory();
+    const dir = await radice.getDirectoryHandle('giro-categorie-' + Date.now(), { create: true });
+    const leggiFile = async () => JSON.parse(await (await (await dir.getFileHandle('catalogo-irrigazione.json')).getFile()).text());
+    const scriviFile = async d => { const w = await (await dir.getFileHandle('catalogo-irrigazione.json', { create: true })).createWritable(); await w.write(JSON.stringify(d)); await w.close(); };
+    await scriviFile(JSON.parse(testo));
+    await usaCartellaCatalogo(dir);
+    const dlg = document.getElementById('dlgCompletare');
+    const m = k => materialiCatalogo.find(x => x.codice === k) || {};
+    r.categorie = m('PE25').categoria === 'Tubi' && m('XC-4').categoria === 'Pozzetto' && m('PGV-101').per === 'settore' &&
+      document.getElementById('matText').value.split('\n')[0] === 'Codice;Descrizione;Unità;Per;Ogni;Quanti;Categoria';
+    r.chiede = dlg.open && document.getElementById('dlgCosa').textContent.includes('Irrigatore I-25') &&
+      document.getElementById('dlgCosa').textContent.includes('I-25');
+    // Senza portata non si aggiunge, e lo dice.
+    document.getElementById('dcSerie').value = 'Prova I';
+    document.getElementById('dcModello').value = 'I-25';
+    document.getElementById('dcArco').value = '360°';
+    document.getElementById('dcUgello').click();
+    r.servePortata = dlg.open && /portata/.test(document.getElementById('dcErrore').textContent) && !catalog.some(x => x.codice === 'I-25');
+    document.getElementById('dcPortata').value = '12,5';
+    document.getElementById('dcRaggio').value = '7';
+    document.getElementById('dcUgello').click();
+    await pausa(700);
+    const f1 = await leggiFile();
+    r.ugello = !dlg.open && catalog.some(x => x.codice === 'I-25' && x.q === 12.5 && x.serie === 'Prova I') &&
+      f1.ugelli.includes('I-25') && Array.isArray(f1.daCompletare) && f1.daCompletare.length === 0 && f1.materiali.includes('PE25;Tubo PE 25;m;;;;Tubi');
+    // Un altro dall'ufficio, che non è un ugello: va fra i materiali, sotto Irrigatori.
+    f1.daCompletare = [{ codice: 'C-9', descrizione: 'Corpo C-9', unita: 'n' }];
+    f1.aggiornato = new Date(Date.now() + 1000).toISOString();
+    await scriviFile(f1);
+    window.dispatchEvent(new Event('focus'));
+    await pausa(300);
+    r.riapre = dlg.open && document.getElementById('dlgCosa').textContent.includes('Corpo C-9');
+    document.getElementById('dcNonUgello').click();
+    await pausa(700);
+    const f2 = await leggiFile();
+    r.nonUgello = !dlg.open && m('C-9').categoria === 'Irrigatori' && Array.isArray(f2.daCompletare) && f2.daCompletare.length === 0 &&
+      f2.materiali.includes('C-9;Corpo C-9;n;;;;Irrigatori');
+    // «Più tardi»: resta nel file, e in alto c'è il bottone per riprenderlo.
+    f2.daCompletare = [{ codice: 'D-1', descrizione: 'Irrigatore D-1', unita: 'n' }];
+    f2.aggiornato = new Date(Date.now() + 2000).toISOString();
+    await scriviFile(f2);
+    window.dispatchEvent(new Event('focus'));
+    await pausa(300);
+    document.getElementById('dcDopo').click();
+    const bottone = [...document.querySelectorAll('#statoCatalogo button')].find(b => b.textContent.includes('da completare'));
+    r.dopo = !dlg.open && ((await leggiFile()).daCompletare || []).length === 1 && !!bottone;
+    if (bottone) bottone.click();
+    r.ripreso = !!bottone && dlg.open;
+    document.getElementById('dcDopo').click();
+    // Cambiato sotto: l'ufficio scrive mentre qui si modifica. Il tool non lo copre:
+    // prende quello del file, e il suo si scarica.
+    const f3 = await leggiFile();
+    f3.materiali += '\nEXT-1;Pezzo dall\'ufficio;n;;;;Raccorderia';
+    f3.aggiornato = new Date(Date.now() + 3000).toISOString();
+    await scriviFile(f3);
+    document.getElementById('catText').value = catalogToText() + '\nProva;Mio;Blu;90°;2;5;3;MIO1';
+    document.getElementById('catApply').click();
+    await pausa(800);
+    const f4 = await leggiFile();
+    r.nonCopre = f4.materiali.includes('EXT-1') && !f4.ugelli.includes('MIO1') && f4.aggiornato === f3.aggiornato &&
+      m('EXT-1').categoria === 'Raccorderia' && !catalog.some(x => x.codice === 'MIO1') &&
+      [...document.querySelectorAll('#catMsg button')].some(b => b.textContent.includes('Scarica le tue modifiche'));
+    // E una scrittura dopo, sul catalogo ormai allineato, passa.
+    document.getElementById('catText').value = catalogToText() + '\nProva;Mio;Blu;90°;2;5;3;MIO1';
+    document.getElementById('catApply').click();
+    await pausa(800);
+    r.poiScrive = (await leggiFile()).ugelli.includes('MIO1') && (await leggiFile()).materiali.includes('EXT-1');
+    return r;
+  }, await pagU.evaluate(() => window.__catalogoUfficio));
+  ok('il tool legge le categorie scritte dall\'ufficio, nella settima colonna', dalTool.categorie, JSON.stringify(dalTool));
+  ok('un irrigatore da completare si chiede all\'apertura, e senza portata non entra',
+    dalTool.chiede && dalTool.servePortata, JSON.stringify(dalTool));
+  ok('completato, è un ugello del catalogo comune e non si chiede più', dalTool.ugello, JSON.stringify(dalTool));
+  ok('«Non è un ugello» lo mette fra i materiali, sotto Irrigatori', dalTool.riapre && dalTool.nonUgello, JSON.stringify(dalTool));
+  ok('«Più tardi» lo lascia nel file, e in alto c\'è il bottone per riprenderlo', dalTool.dopo && dalTool.ripreso, JSON.stringify(dalTool));
+  ok('il tool non scrive sopra un catalogo cambiato da altri: prende quello, e il suo si scarica',
+    dalTool.nonCopre && dalTool.poiScrive, JSON.stringify(dalTool));
+  ok('nessun errore JavaScript nel tool, con le categorie', erroriI2.length === 0, erroriI2.join(' | '));
+  await pagI2.close();
+
   // ── LE SINGOLE OPERAZIONI IN UFFICIO ──
   // Nel nuovo rilievo e nel preventivo si aggiungono anche le operazioni da sole.
   // Il trattamento è a corpo nel listino: vale 1, e non chiede ore né misura.

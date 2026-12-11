@@ -54,6 +54,12 @@ td select{max-width:160px}
 #statoCatalogo.errore{color:var(--over);font-weight:600}
 #statoCatalogo.errore::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--over);flex:none}
 #statoCatalogo button{padding:3px 10px;font-size:13px}
+dialog#dlgCompletare{border:1px solid var(--line);border-radius:8px;padding:20px 22px;max-width:560px;width:calc(100% - 32px);color:var(--ink)}
+dialog#dlgCompletare::backdrop{background:rgba(31,58,52,.35)}
+#dlgCompletare h3{margin:0 0 6px;font-size:17px}
+#dlgCompletare .campi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0}
+#dlgCompletare .campi input{width:100%;box-sizing:border-box}
+#dlgCompletare .errore{color:var(--over);font-size:13px;min-height:1em}
 textarea{width:100%;min-height:140px;font:13px Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:6px}
 details{margin-top:18px}
 details summary{cursor:pointer;color:var(--water)}
@@ -174,13 +180,15 @@ tr.mano td input.q{background:#FBF1DC}
 
     <details>
       <summary>Catalogo materiali e regole (<span id="matCount">0</span> voci)</summary>
-      <p class="small">Formato: Codice;Descrizione;Unità;Per;Ogni;Quanti. <b>Codice</b> è quello del fornitore: è con quello che
+      <p class="small">Formato: Codice;Descrizione;Unità;Per;Ogni;Quanti;Categoria. <b>Codice</b> è quello del fornitore: è con quello che
         l'ufficio trova il prezzo. <b>Per</b> dice da cosa si contano: <code>irrigatore</code> (tutti),
         <code>irrigatore Hunter PS</code> (solo quella serie), <code>irrigatore-1</code> (in ogni settore gli irrigatori meno uno:
         i T della linea; <code>irrigatore-1 Hunter PS</code> solo per quella serie), <code>settore</code> (conta anche un
         settore di sola ala gocciolante), <code>impianto</code>; vuoto vuol dire che
         si aggiunge a mano. <b>Ogni</b> e <b>Quanti</b>: «settore;3;1» è un pozzetto ogni tre settori, «settore;1;2» due raccordi
-        per settore. Il codice di un ugello si scrive come ottava colonna del catalogo ugelli.</p>
+        per settore. <b>Categoria</b> è una di Irrigatori, Tubi, Raccorderia, Pozzetto: è come il listino dell'ufficio
+        raccoglie i pezzi, e un pezzo si può aggiungere anche da lì. Il codice di un ugello si scrive come ottava colonna
+        del catalogo ugelli.</p>
       <textarea id="matText"></textarea>
       <div class="tools" style="margin-top:8px">
         <button id="matApply" class="primary">Applica catalogo materiali</button>
@@ -190,6 +198,31 @@ tr.mano td input.q{background:#FBF1DC}
     </details>
   </section>
 </main>
+
+<!-- Un irrigatore messo in listino dall'ufficio: lì si sa il codice e il prezzo, qui
+     servono serie, arco, raggio e portata per la distinta, e si chiedono all'apertura. -->
+<dialog id="dlgCompletare">
+  <h3>Un irrigatore nuovo dall'ufficio</h3>
+  <p class="small" id="dlgCosa"></p>
+  <div class="campi">
+    <div><label for="dcSerie">Serie</label><input id="dcSerie" list="dcSerieElenco"></div>
+    <div><label for="dcModello">Modello</label><input id="dcModello"></div>
+    <div><label for="dcColore">Colore</label><input id="dcColore"></div>
+    <div><label for="dcArco">Arco (o pressione per i rotori)</label><input id="dcArco"></div>
+    <div><label for="dcPressione">Pressione (bar)</label><input id="dcPressione" inputmode="decimal"></div>
+    <div><label for="dcRaggio">Raggio (m)</label><input id="dcRaggio" inputmode="decimal"></div>
+    <div><label for="dcPortata">Portata (l/min)</label><input id="dcPortata" inputmode="decimal"></div>
+  </div>
+  <datalist id="dcSerieElenco"></datalist>
+  <div class="errore" id="dcErrore"></div>
+  <div class="tools" style="margin-top:10px">
+    <button class="primary" id="dcUgello">Aggiungi agli ugelli</button>
+    <button id="dcNonUgello">Non è un ugello</button>
+    <button id="dcDopo">Più tardi</button>
+  </div>
+  <p class="small" style="margin-top:10px">«Non è un ugello» lo mette fra i materiali, sotto Irrigatori: un corpo o un rotore,
+    che si conta con le regole e non con la distinta.</p>
+</dialog>
 
 <script>
 /* CATALOGO UGELLI — da foglio "Database Ugelli" (Calcolo_Portate.ods).
@@ -652,6 +685,10 @@ let CATALOGO_BLOCCATO = '';
 let CATALOGO_AGGIORNATO = '';
 let TIMER_CATALOGO = null;
 let SCRITTURA_CATALOGO = Promise.resolve();
+// Gli irrigatori che l'ufficio ha messo in listino e che aspettano serie, arco,
+// raggio e portata: stanno nel file comune, e il tool li chiede all'apertura.
+let DA_COMPLETARE = [];
+let COMPLETARE_RIMANDATO = false;
 
 function statoCatalogo(testo, classe, bottone){
   const el = $('statoCatalogo');
@@ -722,7 +759,8 @@ async function scegliCartellaCatalogo(){
 }
 
 const testoCatalogoComune = () => JSON.stringify({tipo: 'catalogo-irrigazione', versione: VERSIONE_CATALOGO,
-  aggiornato: new Date().toISOString(), ugelli: catalogToText(), materiali: materialiToText()}, null, 1);
+  aggiornato: new Date().toISOString(), ugelli: catalogToText(), materiali: materialiToText(),
+  daCompletare: DA_COMPLETARE}, null, 1);
 
 function leggiCatalogoComune(testo){
   let d;
@@ -777,9 +815,7 @@ async function rileggiCatalogoComune(primaVolta){
   // aggiunto qui e mai arrivato nella cartella.
   const ugelliQui = catalogToText(), materialiQui = materialiToText();
   const diverso = primaVolta && (d.ugelli !== ugelliQui || d.materiali !== materialiQui) && !catalogoDiPartenza();
-  applyCatalog(d.ugelli, 'cartella');
-  applicaMateriali(d.materiali, 'cartella');
-  CATALOGO_AGGIORNATO = d.aggiornato || '';
+  applicaCatalogoComune(d);
   // Le voci di base arrivate dopo — l'ala gocciolante — si aggiungono anche al comune.
   const {catalogo, mancanti} = completaCatalogo(catalog);
   if (mancanti.length) { catalog = catalogo; $('catText').value = catalogToText(); $('catCount').textContent = catalog.length; salvaCatalogo(); }
@@ -794,6 +830,18 @@ async function rileggiCatalogoComune(primaVolta){
   } else if (!primaVolta) {
     $('catMsg').textContent = 'Catalogo aggiornato: un altro PC l\'ha cambiato.';
   }
+  mostraDaCompletare();
+}
+
+function applicaCatalogoComune(d){
+  applyCatalog(d.ugelli, 'cartella');
+  applicaMateriali(d.materiali, 'cartella');
+  // Uno completato nel frattempo su un altro PC non si chiede di nuovo.
+  const codici = new Set(catalog.map(x => String(x.codice || '').toLowerCase())
+    .concat(materialiCatalogo.map(m => String(m.codice || '').toLowerCase())).filter(Boolean));
+  DA_COMPLETARE = (Array.isArray(d.daCompletare) ? d.daCompletare : [])
+    .filter(x => x && (x.codice || x.descrizione) && !codici.has(String(x.codice || '').toLowerCase()));
+  CATALOGO_AGGIORNATO = d.aggiornato || '';
 }
 
 // Un browser che non ha mai toccato il catalogo ha quello di partenza: che sia
@@ -817,8 +865,10 @@ function scaricaTesto(nome, testo){
 
 function segnaCatalogoComune(){
   const quando = CATALOGO_AGGIORNATO ? new Date(CATALOGO_AGGIORNATO) : null;
+  const n = DA_COMPLETARE.length;
   statoCatalogo('Catalogo comune: cartella GiardinoApp' + (quando && !isNaN(quando)
-    ? ` · aggiornato il ${quando.toLocaleDateString('it-IT')} alle ${quando.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})}` : ''), 'comune');
+    ? ` · aggiornato il ${quando.toLocaleDateString('it-IT')} alle ${quando.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})}` : ''), 'comune',
+    n ? {testo: n === 1 ? '1 irrigatore da completare' : `${n} irrigatori da completare`, azione: () => mostraDaCompletare(true)} : null);
 }
 
 function pianificaScritturaCatalogo(){
@@ -831,6 +881,23 @@ function pianificaScritturaCatalogo(){
 function scriviCatalogoComune(){
   SCRITTURA_CATALOGO = SCRITTURA_CATALOGO.then(async () => {
     if (!CARTELLA_CATALOGO || CATALOGO_BLOCCATO) return;
+    // Prima di scrivere si guarda se il file è ancora quello letto: l'ufficio ci
+    // scrive le categorie e i pezzi nuovi, e l'altro PC il suo catalogo. Scritto
+    // sopra, quello che hanno messo loro sparirebbe senza che nessuno lo veda.
+    if (CATALOGO_AGGIORNATO) {
+      let ora = null;
+      try {
+        const f = await CARTELLA_CATALOGO.getFileHandle(FILE_CATALOGO);
+        ora = leggiCatalogoComune(await (await f.getFile()).text());
+      } catch (e) {
+        if (e && e.name !== 'NotFoundError' && !/NotFound/.test(String(e.message || e))) {
+          CATALOGO_BLOCCATO = e.message || 'illeggibile';
+          statoCatalogo(`${FILE_CATALOGO} non si legge (${CATALOGO_BLOCCATO}): non lo sovrascrivo, e uso il catalogo di questo browser`, 'errore');
+          return;
+        }
+      }
+      if (ora && ora.aggiornato !== CATALOGO_AGGIORNATO) { catalogoCambiatoSotto(ora); return; }
+    }
     const testo = testoCatalogoComune();
     try {
       const f = await CARTELLA_CATALOGO.getFileHandle(FILE_CATALOGO, {create: true});
@@ -848,6 +915,77 @@ function scriviCatalogoComune(){
   return SCRITTURA_CATALOGO;
 }
 window.addEventListener('focus', () => { rileggiCatalogoComune(false); });
+
+// Cambiato da un altro mentre qui si scriveva: vince quello del file, e il proprio
+// si scarica. Fondere due cataloghi riga per riga indovinerebbe chi ha ragione.
+function catalogoCambiatoSotto(ora){
+  const mio = 'CATALOGO UGELLI\n' + catalogToText() + '\n\nCATALOGO MATERIALI\n' + materialiToText();
+  applicaCatalogoComune(ora);
+  segnaCatalogoComune();
+  for (const id of ['catMsg', 'matMsg']) {
+    $(id).textContent = 'Mentre scrivevi, il catalogo comune è stato cambiato da un altro PC o dall\'ufficio: ' +
+      'adesso vedi quello. Le tue modifiche non sono andate perse: scaricale e rifalle sopra questo. ';
+    const b = document.createElement('button');
+    b.textContent = 'Scarica le tue modifiche';
+    b.onclick = () => scaricaTesto('catalogo-con-le-mie-modifiche.txt', mio);
+    $(id).appendChild(b);
+  }
+  mostraDaCompletare();
+}
+
+/* Gli irrigatori da completare: l'ufficio sa codice, nome e prezzo, la distinta
+   vuole serie, arco, raggio e portata. Si chiedono qui, all'apertura, uno alla
+   volta; «Più tardi» li lascia nel file, e in alto resta il bottone per riprenderli. */
+function mostraDaCompletare(apposta){
+  const d = $('dlgCompletare');
+  if (!d || !DA_COMPLETARE.length) { if (d && d.open) d.close(); return; }
+  if (COMPLETARE_RIMANDATO && !apposta) return;
+  COMPLETARE_RIMANDATO = false;
+  const x = DA_COMPLETARE[0];
+  $('dlgCosa').textContent = `«${x.descrizione || x.codice}»${x.codice ? ' · codice ' + x.codice : ''}` +
+    (DA_COMPLETARE.length > 1 ? ` · poi ancora ${DA_COMPLETARE.length - 1}` : '') +
+    '. Scrivi i dati per la distinta degli ugelli.';
+  $('dcSerieElenco').innerHTML = serieList().map(v => `<option value="${esc(v)}">`).join('');
+  for (const id of ['dcSerie', 'dcModello', 'dcColore', 'dcArco', 'dcPressione', 'dcRaggio', 'dcPortata']) $(id).value = '';
+  $('dcModello').value = x.descrizione || '';
+  $('dcErrore').textContent = '';
+  if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+}
+
+function completatoUno(){
+  DA_COMPLETARE = DA_COMPLETARE.slice(1);
+  segnaCatalogoComune();
+  if (DA_COMPLETARE.length) mostraDaCompletare(true);
+  else $('dlgCompletare').close();
+}
+
+$('dcUgello').onclick = () => {
+  const x = DA_COMPLETARE[0]; if (!x) return;
+  const v = id => $(id).value.trim();
+  const portata = v('dcPortata');
+  if (!v('dcSerie') || !v('dcModello') || !v('dcArco')) { $('dcErrore').textContent = 'Servono almeno serie, modello e arco.'; return; }
+  if (!(num(portata) > 0) && !/^0+([.,]0+)?$/.test(portata)) { $('dcErrore').textContent = 'La portata va scritta come numero, in l/min.'; return; }
+  const nome = `${v('dcSerie')} ${v('dcModello')}`;
+  catalog = catalog.concat([{serie: v('dcSerie'), modello: v('dcModello'), colore: v('dcColore'), arco: v('dcArco'),
+    pressione: v('dcPressione'), raggio: v('dcRaggio'), q: num(portata), codice: x.codice || ''}]);
+  $('catText').value = catalogToText();
+  $('catCount').textContent = catalog.length;
+  completatoUno();
+  salvaCatalogo();
+  renderRows();
+  $('catMsg').textContent = `Aggiunto agli ugelli: ${nome}.`;
+};
+$('dcNonUgello').onclick = () => {
+  const x = DA_COMPLETARE[0]; if (!x) return;
+  const chiave = chiaveMateriale({codice: x.codice || '', descrizione: x.descrizione || x.codice});
+  if (!materialiCatalogo.some(m => chiaveMateriale(m) === chiave))
+    materialiCatalogo = materialiCatalogo.concat([{codice: x.codice || '', descrizione: x.descrizione || x.codice,
+      unita: x.unita || 'n', per: '', ogni: 1, quanti: 1, categoria: 'Irrigatori'}]);
+  completatoUno();
+  applicaMateriali(materialiToText(), 'completa');
+  $('matMsg').textContent = `«${x.descrizione || x.codice}» è fra i materiali, sotto Irrigatori.`;
+};
+$('dcDopo').onclick = () => { COMPLETARE_RIMANDATO = true; $('dlgCompletare').close(); };
 
 /* Progetto */
 $('save').onclick = () => {
@@ -942,23 +1080,23 @@ function avvioCatalogo(){
    dipende dal disegno — i metri di tubo, la centralina, il sensore pioggia — si
    aggiunge a mano. Niente prezzi: li mette l'ufficio dal codice del fornitore, in un
    listino solo. Un listino anche qui sarebbe il secondo, e i due divergerebbero. */
-const MATERIALI_BASE = `Codice;Descrizione;Unità;Per;Ogni;Quanti
-;Corpo statico a scomparsa 10 cm;n;irrigatore Hunter Rotator;1;1
-;Corpo statico a scomparsa 10 cm;n;irrigatore Hunter PS;1;1
-;Corpo statico a scomparsa 10 cm;n;irrigatore Rainbird HeVan;1;1
-;Rotore PGP-ADJ;n;irrigatore Hunter PGP-ADJ;1;1
-;Rotore SRM;n;irrigatore Hunter SRM;1;1
-;Raccordo a T;n;irrigatore-1;1;1
-;Raccordo snodato;n;irrigatore;1;1
-;Elettrovalvola 1";n;settore;1;1
-;Raccordo maschio 1";n;settore;1;2
-;Connettore stagno;n;settore;1;2
-;Pozzetto rettangolare;n;settore;3;1
-;Centralina;n;;;
-;Sensore pioggia;n;;;
-;Cavo multipolare;m;;;
-;Tubo PE ø32 linea principale;m;;;
-;Tubo PE ø25 linee dei settori;m;;;`;
+const MATERIALI_BASE = `Codice;Descrizione;Unità;Per;Ogni;Quanti;Categoria
+;Corpo statico a scomparsa 10 cm;n;irrigatore Hunter Rotator;1;1;Irrigatori
+;Corpo statico a scomparsa 10 cm;n;irrigatore Hunter PS;1;1;Irrigatori
+;Corpo statico a scomparsa 10 cm;n;irrigatore Rainbird HeVan;1;1;Irrigatori
+;Rotore PGP-ADJ;n;irrigatore Hunter PGP-ADJ;1;1;Irrigatori
+;Rotore SRM;n;irrigatore Hunter SRM;1;1;Irrigatori
+;Raccordo a T;n;irrigatore-1;1;1;Raccorderia
+;Raccordo snodato;n;irrigatore;1;1;Raccorderia
+;Elettrovalvola 1";n;settore;1;1;Pozzetto
+;Raccordo maschio 1";n;settore;1;2;Raccorderia
+;Connettore stagno;n;settore;1;2;Pozzetto
+;Pozzetto rettangolare;n;settore;3;1;Pozzetto
+;Centralina;n;;;;Pozzetto
+;Sensore pioggia;n;;;;Pozzetto
+;Cavo multipolare;m;;;;Pozzetto
+;Tubo PE ø32 linea principale;m;;;;Tubi
+;Tubo PE ø25 linee dei settori;m;;;;Tubi`;
 const CHIAVE_MATERIALI = 'settori_irrigazione_materiali';
 
 let materialiCatalogo = [];
@@ -975,12 +1113,21 @@ function parseMateriali(text){
     const c = line.split(line.includes('\t') ? '\t' : ';').map(s => s.trim());
     if (c.length < 3 || !c[1] || (i === 0 && /^codice$/i.test(c[0]))) return;
     out.push({codice: c[0] || '', descrizione: c[1], unita: c[2] || 'n', per: (c[3] || '').trim(),
-      ogni: Math.max(1, num(c[4]) || 1), quanti: num(c[5]) || 1});
+      ogni: Math.max(1, num(c[4]) || 1), quanti: num(c[5]) || 1, categoria: categoriaScritta(c[6])});
   });
   return out;
 }
-const materialiToText = () => 'Codice;Descrizione;Unità;Per;Ogni;Quanti\n' + materialiCatalogo.map(m =>
-  [m.codice, m.descrizione, m.unita, m.per, m.per ? m.ogni : '', m.per ? String(m.quanti).replace('.', ',') : ''].join(';')).join('\n');
+// La categoria è una settima colonna, facoltativa: i cataloghi di prima ne hanno sei e
+// si leggono uguali. Le categorie sono quelle del listino dell'ufficio, e lì si scelgono
+// da un menù: scritta qui con un'altra maiuscola resta la stessa.
+const CATEGORIE = ['Irrigatori', 'Tubi', 'Raccorderia', 'Pozzetto'];
+function categoriaScritta(t){
+  const x = String(t || '').trim();
+  return CATEGORIE.find(c => c.toLowerCase() === x.toLowerCase()) || x;
+}
+const materialiToText = () => 'Codice;Descrizione;Unità;Per;Ogni;Quanti;Categoria\n' + materialiCatalogo.map(m =>
+  [m.codice, m.descrizione, m.unita, m.per, m.per ? m.ogni : '', m.per ? String(m.quanti).replace('.', ',') : '',
+    m.categoria || ''].join(';')).join('\n');
 
 function applicaMateriali(text, modo){
   const m = parseMateriali(text);

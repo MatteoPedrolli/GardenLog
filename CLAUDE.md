@@ -1272,7 +1272,8 @@ corretta, una proposta tolta, una riga aggiunta stanno in
 delle migliaia (`scrivi()`): «1.200» metri di tubo si rileggevano come 1,2.
 
 **Il catalogo sta nella cartella GiardinoApp** (`catalogo-irrigazione.json`: `tipo`,
-`versione`, `aggiornato`, e i due cataloghi come testo, `ugelli` e `materiali`). Stava solo
+`versione`, `aggiornato`, i due cataloghi come testo, `ugelli` e `materiali`, e
+`daCompletare`, sotto). Stava solo
 nel browser, e con due PC in ufficio erano due cataloghi: un pezzo aggiunto su uno sull'altro
 non c'era. Il tool sta sullo stesso sito dell'ufficio e **ritrova la cartella che l'ufficio ha
 già collegato** in quel browser (lo stesso magazzino delle maniglie, `giardinoapp-ufficio`);
@@ -1287,6 +1288,16 @@ si può scaricare: poteva essere l'unica copia di un pezzo aggiunto lì. Un file
 legge **non si sovrascrive**, come in ufficio. Il browser ne tiene una copia per quando la
 cartella non c'è, e aperto con un doppio clic il tool resta com'era. Il file entra nella copia
 del giorno dell'ufficio.
+
+**Prima di scrivere, il tool guarda se il file è ancora quello letto** (`aggiornato` contro
+`CATALOGO_AGGIORNATO`): ci scrivono anche l'ufficio e l'altro PC. Se è cambiato non lo copre
+(`catalogoCambiatoSotto()`): prende quello del file e il suo si scarica, con «Scarica le tue
+modifiche». Fondere due testi di catalogo riga per riga vorrebbe dire indovinare chi ha ragione.
+
+**I materiali hanno una categoria**, la settima colonna (`Codice;Descrizione;Unità;Per;Ogni;
+Quanti;Categoria`): Irrigatori, Tubi, Raccorderia, Pozzetto — centraline, collettori, sensori.
+Facoltativa: i cataloghi di prima ne hanno sei e si leggono uguali. È come il listino
+dell'ufficio raccoglie i pezzi, e servirà al telefono per sceglierli per categoria.
 
 **Aprire un progetto non cambia il catalogo**: entrano solo le voci che mancano, e di quelle che
 ci sono si riempie il codice se nel catalogo è vuoto. Prima il progetto rimetteva il catalogo
@@ -1336,6 +1347,35 @@ chi paga sul posto. Solo dell'ufficio come il listino: illeggibile non si riscri
 entra nella copia del giorno. Si riempie dal **CSV del fornitore**
 (Codice;Descrizione;Unità;Prezzo, «1.234,50» compreso, `leggiCsvIrrigazione()`): un
 listino nuovo aggiorna i prezzi di quelli che ci sono e aggiunge gli altri.
+
+**Catalogo e listino sono una tabella sola**, in Listino › Irrigazione: codice, descrizione,
+unità, **categoria**, prezzo d'acquisto e **prezzo per il cliente** — l'acquisto più il
+ricarico, **uno per tutti i pezzi**, che la colonna segue mentre si scrive. In cima i filtri
+per categoria, insieme alla ricerca, senza ridisegnare. Sono due file con due autori — il
+catalogo del tool, i prezzi dell'ufficio —, ma «per inserire un giunto non serve aprire due
+pagine»: un pezzo nuovo si scrive qui, e con una categoria va **anche nel catalogo del
+tool**. I pezzi del catalogo entrano nella tabella da soli (`unisciCatalogoIrrigazione()`):
+nome, unità e regola da lì; quelli senza prezzo arrivano vuoti, da completare, e **nel listino
+non si scrivono** finché non ne hanno uno — tornano dal catalogo. Gli ugelli col codice ci
+sono come Irrigatori, e si cambiano solo nel tool: sono righe della distinta.
+
+**Il catalogo non si riscrive intero dall'ufficio** (`scriviNelCatalogoIrrigazione()`): al Salva
+si rilegge e si cambiano solo le righe toccate qui (`toccato`), per chiave (il codice, o il nome),
+e la chiave che una riga aveva quando è stata letta sta in `ORIGINE_IRR`, così un codice
+corretto qui corregge la riga giusta. Quello che il tool ci ha scritto nel frattempo — un
+ugello, una regola — resta, e regole e ugelli dall'ufficio non si toccano: un pezzo che il
+tool **conta da solo**, tolto qui, resta nel catalogo e perde solo il prezzo. Tolta la
+categoria, il pezzo esce dal catalogo e resta un articolo del listino; uno che stava nel
+catalogo già senza — i cataloghi di prima — resta. Un catalogo che non si legge non si
+riscrive, e uno che non c'è ancora si dice: lo mette il tool, la prima volta che si apre.
+Finché il catalogo non è scritto, le righe toccate restano da salvare, e una rilettura della
+cartella non le copre.
+
+**Un irrigatore nuovo dall'ufficio** si spunta «da completare nel tool»: non va fra i materiali
+ma in `daCompletare`, e il tool **all'apertura lo chiede** (`mostraDaCompletare()`, un
+`<dialog>`) — serie, modello, arco, pressione, raggio, portata — e ne fa un ugello; oppure «Non
+è un ugello» lo mette fra i materiali sotto Irrigatori (un corpo, un rotore, contati dalle
+regole); «Più tardi» lo lascia nel file, e in alto resta il bottone per riprenderlo.
 
 **La scheda di cantiere dice cosa va su quale settore** — «Settore 1 · 17,74 l/min:
 4 × Hunter Rotator MP2000 Nero 90°» —, sotto i materiali, senza prezzi. Al cliente va
