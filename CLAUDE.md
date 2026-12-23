@@ -74,7 +74,10 @@ npm start    # server locale: i service worker non vanno su file://
 ```
 
 Quando cambiano `index.html` o `ufficio/index.html` si alza il numero di `CACHE`
-in `sw.js`, o il telefono continua a servire la copia vecchia.
+in `sw.js`, o il telefono continua a servire la copia vecchia. Lo stesso numero va in
+`rapportino.js?v=…` dentro `ufficio/index.html`: senza, per dieci minuti dopo una
+pubblicazione l'ufficio gira con la pagina nuova e il `rapportino.js` di prima. Il giro di
+prova controlla che siano uguali.
 
 Le correzioni del beta testing sono **piccole** e vanno su `main`: i lavori grossi
 (i preventivi) vanno avanti su un ramo loro, e un rifacimento fatto qui ci si
@@ -1302,7 +1305,11 @@ se si conta da solo, una regola — `irrigatore`, `irrigatore <serie>`, `settore
 arrotondato per eccesso) (`materialiProposti()`). Gli ugelli escono dalla distinta, col
 codice come ottava colonna del catalogo ugelli, facoltativa: i cataloghi di prima ne
 hanno sette. Lo stesso articolo da due regole — il corpo statico per tre serie — è una
-riga sola (`chiaveMateriale()`: il codice, o il nome). Quello che non ha regola si
+riga sola (`chiaveMateriale()`: il codice, o il nome). **Gli ugelli vanno per nome**, nel tool e
+in ufficio (`chiaveIrrigazione()`): una serie ha spesso un codice solo, e per codice due ugelli
+diversi facevano una riga sola col nome del primo, senza sapere quanti ordinarne di ognuno. I
+progetti e i preventivi di prima, per codice, tengono tolti e prezzi (`chiaviDegliUgelli()`,
+`rigaIrrigazione()`); la quantità corretta solo se l'ugello con quel codice è uno. Quello che non ha regola si
 aggiunge a mano. **I T della linea** si contano con `irrigatore-1`: in ogni settore gli
 irrigatori meno uno, perché l'ultimo chiude la linea; `irrigatore-1 <serie>` conta solo
 quella serie (il T20 su una linea, il T25 sull'altra). **L'ala gocciolante** è una riga del
@@ -1404,10 +1411,19 @@ pagine»: un pezzo nuovo si scrive qui, e con una categoria va **anche nel catal
 tool**. I pezzi del catalogo entrano nella tabella da soli (`unisciCatalogoIrrigazione()`):
 nome, unità e regola da lì; quelli senza prezzo arrivano vuoti, da completare, e **nel listino
 non si scrivono** finché non ne hanno uno — tornano dal catalogo. Gli **ugelli ci
-sono tutti**, anche senza codice (`ugelliCatalogoIrrigazione()`), come Irrigatori, e si
-cambiano solo nel tool: sono righe della distinta. Si elencavano solo quelli col codice, e il
+sono tutti**, anche senza codice (`ugelliCatalogoIrrigazione()`), come Irrigatori, **per serie e
+modello**: colore, arco e gittata servono a chi progetta e in ufficio facevano confusione. **Il
+codice è del modello**: si scrive in Listino una volta e al Salva va su tutte le sue righe del
+catalogo (`codiceNelCatalogoUgelli()`), e nel tool una riga col codice vale per le altre
+(`codiceUgello()`). Se un modello ha codici diversi, resta diviso. Il resto si cambia nel tool:
+sono righe della distinta. Il progetto chiama l'ugello col colore, che per ordinarlo serve, e il
+prezzo si trova dai `nomi` del modello (`articoloIrrigazione()`). Si elencavano solo quelli col codice, e il
 listino sembrava avere solo i pezzi dell'ultimo preventivo. Lo stesso ugello nel catalogo ha una
-riga per ogni arco e pressione, e qui è uno; prezzato senza codice, il prezzo lo segue quando nel
+riga per ogni arco, colore e pressione, e qui è uno. **Più ugelli con lo stesso codice sono più righe**
+(`gemello`): il fornitore vende la serie con un codice solo, e tenerne uno per codice ne faceva
+sparire quasi tutti, dal listino e dal telefono. Un codice è un prezzo: scritto su uno vale per
+tutti (`stessoCodiceIrrigazione()`), e nel file del listino va una volta. Sopra la tabella c'è
+scritto quanti ugelli sono arrivati dal catalogo della cartella e di quando. Prezzato senza codice, il prezzo lo segue quando nel
 tool il codice arriva. L'**ala gocciolante** (portata zero) non è un ugello: Tubi, a metri. Il
 tool sta in un'altra scheda, e tornando sull'ufficio si rilegge il solo catalogo
 (`rinfrescaCatalogoIrrigazione()`), non mentre si sta scrivendo nella tabella.
@@ -1416,7 +1432,7 @@ tool sta in un'altra scheda, e tornando sull'ufficio si rilegge il solo catalogo
 si rilegge e si cambiano solo le righe toccate qui (`toccato`), per chiave (il codice, o il nome),
 e la chiave che una riga aveva quando è stata letta sta in `ORIGINE_IRR`, così un codice
 corretto qui corregge la riga giusta. Quello che il tool ci ha scritto nel frattempo — un
-ugello, una regola — resta, e regole e ugelli dall'ufficio non si toccano: un pezzo che il
+ugello, una regola — resta, e le regole dall'ufficio non si toccano, né degli ugelli altro che il codice: un pezzo che il
 tool **conta da solo**, tolto qui, resta nel catalogo e perde solo il prezzo. Tolta la
 categoria, il pezzo esce dal catalogo e resta un articolo del listino; uno che stava nel
 catalogo già senza — i cataloghi di prima — resta. Un catalogo che non si legge non si
