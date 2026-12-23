@@ -2704,6 +2704,7 @@ function vaiA(pagina) {
   const voce = document.getElementById('v-' + (dellArchivio ? voceArchivio() : (dentro[pagina] || pagina)));
   if (voce) voce.classList.add('attiva');
   disegna();
+  if (pagina === 'listino') rinfrescaCatalogoIrrigazione();
 }
 
 function disegna() {
@@ -2891,6 +2892,17 @@ function riassuntoRicontrolla() {
 // La più recente per prima. Le righe sono poche e corte apposta: un elenco lungo
 // non si legge, e quello che non si legge tanto vale non scriverlo.
 const NOVITA = [
+  {
+    versione: '2026-12-23b',
+    data: '2026-12-23',
+    titolo: 'Tutti gli ugelli, in Listino e sul telefono',
+    righe: [
+      'In **Listino › Irrigazione** ci sono adesso **tutti gli ugelli** e i pezzi del tool, anche quelli senza codice: il prezzo d\'acquisto si scrive lì. Se poi nel tool a un ugello dai il codice, il prezzo lo segue.',
+      'Quello che aggiungi **nel tool** compare in Listino appena torni su questa finestra.',
+      'Sul **telefono** gli ugelli stanno in **Irrigatori › Ugelli**, col loro nome e basta: niente codice e niente «Ugello» davanti. In ufficio il codice si legge come prima.',
+      'L\'**ala gocciolante** non è più un ugello: sta fra i **Tubi**, a metri.',
+    ],
+  },
   {
     versione: '2026-12-23',
     data: '2026-12-23',
@@ -10119,8 +10131,10 @@ function prezzoRicaricatoIrrigazione(a) {
 }
 
 // I pezzi col prezzo per il cliente, nella forma che `prezzoDellaRiga()` sa leggere.
-const pezziColPrezzo = articoli => (articoli || IRRIGAZIONE.articoli).map(a => ({ codice: a.codice, nome: a.descrizione,
-  unita: a.unita, categoria: a.categoria || '', prezzo: prezzoRicaricatoIrrigazione(a) }));
+// Gli ugelli col nome che hanno sul telefono, senza «Ugello» davanti: lì stanno già
+// sotto «Ugelli», e chi il codice non ce l'ha si ritrova per nome.
+const pezziColPrezzo = articoli => (articoli || IRRIGAZIONE.articoli).map(a => ({ codice: a.codice, nome: a.nomeTelefono || a.descrizione,
+  unita: a.unita, categoria: a.categoria || '', sotto: a.sotto || '', prezzo: prezzoRicaricatoIrrigazione(a) }));
 
 // L'elenco che il telefono scarica con la chiave, per scegliere un pezzo in giardino:
 // solo quelli del catalogo — il listino del fornitore intero sarebbero centinaia di
@@ -10231,19 +10245,33 @@ const testoMaterialiIrrigazione = lista => 'Codice;Descrizione;Unità;Per;Ogni;Q
   [m.codice, m.descrizione, m.unita, m.per, m.per ? m.ogni : '', m.per ? String(m.quanti).replace('.', ',') : '',
     m.categoria || ''].join(';')).join('\n');
 
-// Gli ugelli col codice del fornitore: col nome con cui il tool li manda al
-// preventivo, «Ugello Hunter Rotator MP2000 Nero». Senza codice non si elencano: il
-// catalogo di partenza ne ha un centinaio, e il prezzo si cerca per codice.
+// Gli ugelli del tool, tutti: col nome con cui li manda al preventivo, «Ugello Hunter
+// Rotator MP2000 Nero». Si elencavano solo quelli col codice, e dal telefono ne
+// mancavano quasi tutti. Nel catalogo lo stesso ugello ha una riga per ogni arco e
+// pressione: qui è uno solo, e una riga col codice vale anche per quelle senza.
+// Una riga a portata zero è l'ala gocciolante (`senzaPortata()` nel tool): non è un
+// ugello, si compra a metri e sta fra i tubi.
 function ugelliCatalogoIrrigazione(testo) {
   const visti = new Map();
   String(testo || '').split(/\r?\n/).forEach(riga => {
     const c = riga.split(riga.includes('\t') ? '\t' : ';').map(x => x.trim());
-    if (c.length < 8 || !c[7] || /^codice$/i.test(c[7])) return;
+    const portata = numeroIrrigazione(c[6]);
+    // Le righe che il tool legge: l'intestazione non ha una portata.
+    if (c.length < 7 || (!portata && !/^0+([.,]0+)?$/.test(c[6]))) return;
     const colore = c[2] && !c[1].toLowerCase().includes(c[2].toLowerCase()) ? ' ' + c[2] : '';
-    if (!visti.has(c[7].toLowerCase())) visti.set(c[7].toLowerCase(),
-      { codice: c[7], descrizione: 'Ugello ' + c[0] + ' ' + c[1] + colore, unita: 'n' });
+    const nome = (c[0] + ' ' + c[1] + colore).trim();
+    const codice = c[7] || '';
+    const k = codice ? 'c:' + codice.toLowerCase() : 'd:' + nome.toLowerCase();
+    if (nome && !visti.has(k)) visti.set(k, { codice, nome, arco: c[3], ala: !portata });
   });
-  return [...visti.values()];
+  const tutti = [...visti.values()];
+  const conCodice = nome => tutti.filter(u => u.codice && u.nome.toLowerCase() === nome.toLowerCase()).length;
+  return tutti.filter(u => u.codice || !conCodice(u.nome)).map(u => ({
+    codice: u.codice, descrizione: (u.ala ? '' : 'Ugello ') + u.nome, unita: u.ala ? 'm' : 'n', ala: u.ala,
+    // Due codici con lo stesso nome sul telefono, dove il codice non si legge, li
+    // distingue l'arco.
+    nomeTelefono: u.nome + (conCodice(u.nome) > 1 && u.arco ? ' ' + u.arco : ''),
+  }));
 }
 
 function leggiCatalogoIrrigazione(testo) {
@@ -10273,6 +10301,31 @@ async function caricaCatalogoIrrigazione() {
   }
 }
 
+// Il tool sta in un'altra scheda: un pezzo aggiunto lì deve comparire tornando qui,
+// senza un Ricontrolla. Si rilegge solo il catalogo, e si ridisegna solo se è cambiato
+// e nessuno sta scrivendo nella tabella: il campo sparirebbe da sotto le dita.
+let CATALOGO_IN_LETTURA = false;
+async function rinfrescaCatalogoIrrigazione() {
+  if (!CARTELLA || LETTURE_IN_CORSO || CATALOGO_IN_LETTURA || STATO_CARTELLA.stato !== 'ok') return;
+  const cartella = CARTELLA;
+  CATALOGO_IN_LETTURA = true;
+  try {
+    // Assente o a metà sincronizzazione resta quello di prima: lo dirà la rilettura della cartella.
+    const nuovo = catalogoIrrigazioneDa(leggiCatalogoIrrigazione(await leggiTesto(cartella, FILE_CATALOGO_IRRIGAZIONE)));
+    if (cartella !== CARTELLA || LETTURE_IN_CORSO || NON_LETTI.has(FILE_CATALOGO_IRRIGAZIONE)) return;
+    if (CATALOGO_IRR && JSON.stringify(CATALOGO_IRR.doc) === JSON.stringify(nuovo.doc)) return;
+    const campo = document.activeElement;
+    if (PAGINA === 'listino' && campo && campo.closest('#listino-irrigazione') && /^(INPUT|SELECT)$/.test(campo.tagName)) return;
+    CATALOGO_IRR = nuovo;
+    unisciCatalogoIrrigazione();
+    await aggiornaPezziTelefono();
+    if (PAGINA === 'listino') disegnaListino();
+  } catch (e) { /* resta il catalogo che c'era */ } finally {
+    CATALOGO_IN_LETTURA = false;
+  }
+}
+window.addEventListener('focus', () => rinfrescaCatalogoIrrigazione());
+
 // I pezzi del catalogo entrano nella tabella del listino: quelli che il listino ha
 // già prendono la categoria, gli altri arrivano senza prezzo, da completare. Una riga
 // toccata qui e non ancora salvata resta com'è.
@@ -10280,7 +10333,8 @@ function unisciCatalogoIrrigazione() {
   IRRIGAZIONE.articoli = IRRIGAZIONE.articoli.filter(a => !a.soloCatalogo || a.toccato);
   IRRIGAZIONE.articoli.forEach(a => {
     if (a.toccato) return;
-    Object.assign(a, { categoria: '', categoriaLetta: '', inCatalogo: false, ugello: false, daCompletare: false, regola: '' });
+    Object.assign(a, { categoria: '', categoriaLetta: '', inCatalogo: false, ugello: false, daCompletare: false, regola: '',
+      sotto: '', nomeTelefono: '' });
     ORIGINE_IRR.delete(a);
   });
   if (!CATALOGO_IRR) return;
@@ -10307,7 +10361,19 @@ function unisciCatalogoIrrigazione() {
     ORIGINE_IRR.set(a, k);
   };
   CATALOGO_IRR.materiali.forEach(m => metti(m, { categoria: m.categoria || '', regola: m.per ? 'per ' + m.per : '' }));
-  CATALOGO_IRR.ugelli.forEach(u => metti(u, { categoria: 'Irrigatori', ugello: true }));
+  CATALOGO_IRR.ugelli.forEach(u => {
+    const k = chiaveCatalogoIrr(u);
+    // L'ala scritta anche fra i materiali è quella: lì ha la sua categoria, e si corregge.
+    if (u.ala && perChiave.get(k)?.inCatalogo) return;
+    // Un ugello prezzato senza codice, che nel tool il codice l'ha avuto dopo: è lo
+    // stesso, e il suo prezzo lo segue.
+    const senza = u.codice && !perChiave.has(k) ? perChiave.get(chiaveCatalogoIrr({ descrizione: u.descrizione })) : null;
+    if (senza && !senza.toccato) {
+      senza.codice = u.codice;
+      perChiave.set(k, senza);
+    }
+    metti(u, { categoria: u.ala ? 'Tubi' : 'Irrigatori', ugello: true, sotto: u.ala ? '' : 'Ugelli', nomeTelefono: u.nomeTelefono });
+  });
   CATALOGO_IRR.daCompletare.forEach(x => metti(x, { categoria: 'Irrigatori', daCompletare: true }));
 }
 
@@ -10443,7 +10509,8 @@ function sezioneListinoIrrigazione() {
     if (a.ugello) {
       // Un ugello si cambia nel tool: è una riga della distinta, con portata e arco.
       html += '<td>' + perValore(a.codice) + '</td><td>' + perValore(a.descrizione) +
-        '<div class="meta">ugello: si cambia nel tool</div></td><td>' + perValore(a.unita) + '</td><td>Irrigatori</td>' + prezzi + '<td></td></tr>';
+        '<div class="meta">' + (a.sotto ? 'ugello: ' : '') + 'si cambia nel tool</div></td><td>' + perValore(a.unita) + '</td><td>' +
+        perValore(a.categoria) + '</td>' + prezzi + '<td></td></tr>';
       return;
     }
     const nota = a.regola ? 'il tool lo conta da solo: ' + a.regola : '';

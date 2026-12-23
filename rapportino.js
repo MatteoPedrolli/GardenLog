@@ -1188,7 +1188,9 @@ function leggiListinoUfficio(grezzo) {
 // Il catalogo del tool e i prezzi del fornitore stanno in ufficio, in due file. Al
 // telefono ne arriva uno solo, scritto dall'ufficio: i pezzi con la loro categoria e
 // il prezzo **per il cliente**, già ricaricato. Il prezzo d'acquisto e il ricarico
-// non ci sono: in giardino non servono, e quel file esce dalla cartella.
+// non ci sono: in giardino non servono, e quel file esce dalla cartella. `sotto` è
+// la sottocategoria, che c'è solo sul telefono: gli ugelli sono tanti, e in mezzo a
+// corpi e rotori li coprivano.
 const VERSIONE_PEZZI = 1;
 // Le stesse del tool dei settori, che non carica questo file e ne ha una copia sua.
 const CATEGORIE_IRRIGAZIONE = ['Irrigatori', 'Tubi', 'Raccorderia', 'Pozzetto', 'Misti'];
@@ -1197,7 +1199,7 @@ function costruisciPezzi(pezzi) {
   return {
     tipo: 'pezzi-irrigazione', versione: VERSIONE_PEZZI, aggiornato: new Date().toISOString(),
     pezzi: (pezzi || []).map(p => ({ codice: p.codice || '', nome: p.nome || p.codice || '', unita: p.unita || 'n',
-      categoria: p.categoria || '', prezzo: prezzoValido(p.prezzo) ? Number(p.prezzo) : '' })).filter(p => p.nome),
+      categoria: p.categoria || '', sotto: p.sotto || '', prezzo: prezzoValido(p.prezzo) ? Number(p.prezzo) : '' })).filter(p => p.nome),
   };
 }
 
@@ -1217,7 +1219,7 @@ function leggiPezzi(grezzo) {
     tipo: 'pezzi-irrigazione', versione, aggiornato: doc.aggiornato || '',
     pezzi: (Array.isArray(doc.pezzi) ? doc.pezzi : []).filter(p => p && (p.nome || p.codice)).map(p => ({
       codice: String(p.codice || ''), nome: String(p.nome || p.codice), unita: String(p.unita || 'n'),
-      categoria: String(p.categoria || ''), prezzo: prezzoValido(p.prezzo) ? Number(p.prezzo) : '' })),
+      categoria: String(p.categoria || ''), sotto: String(p.sotto || ''), prezzo: prezzoValido(p.prezzo) ? Number(p.prezzo) : '' })),
   };
 }
 

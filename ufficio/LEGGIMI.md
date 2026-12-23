@@ -214,7 +214,7 @@ progetto e quello deciso in ufficio resta.
 ### I pezzi scelti dal telefono
 
 Nel settore Irrigazione della visita il telefono fa scegliere i pezzi del catalogo:
-categoria, pezzo, quanti. L'elenco glielo prepara l'ufficio in `pezzi-irrigazione.json`,
+categoria, pezzo, quanti (gli ugelli in Irrigatori › Ugelli). L'elenco glielo prepara l'ufficio in `pezzi-irrigazione.json`,
 a ogni apertura e salvando il Listino: solo i pezzi del catalogo, col prezzo **per il
 cliente** (acquisto più ricarico). Il prezzo d'acquisto resta in ufficio. Il file non si
 modifica a mano.

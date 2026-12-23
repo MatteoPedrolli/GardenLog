@@ -1613,14 +1613,15 @@ try {
     { codice: '', nome: 'Elettrovalvola 1"', unita: 'n', categoria: 'Pozzetto', prezzo: 36.4 },
     { codice: 'NV', nome: 'Nastro dell\'idraulico', unita: 'n', categoria: 'Misti', prezzo: '' },
     { codice: 'Q-1', nome: 'Pezzo senza posto', unita: 'n', categoria: '', prezzo: 2 },
-    ...Array.from({ length: 45 }, (_, i) => ({ codice: 'U-' + i, nome: 'Ugello ' + i, unita: 'n', categoria: 'Irrigatori', prezzo: 5 }))] });
+    ...Array.from({ length: 45 }, (_, i) => ({ codice: 'U-' + i, nome: 'MP ' + i, unita: 'n', categoria: 'Irrigatori', sotto: 'Ugelli', prezzo: 5 })),
+    { codice: '', nome: 'Rotore SRM', unita: 'n', categoria: 'Irrigatori', prezzo: 9 }] });
   const pezziTel = await page.evaluate(async () => {
     const r = {};
-    r.scaricati = await scaricaPezzi() && DB.pezzi.pezzi.length === 50 && leggiDati({ ...DB }, VERSIONE_DATI).pezzi.pezzi.length === 50;
+    r.scaricati = await scaricaPezzi() && DB.pezzi.pezzi.length === 51 && leggiDati({ ...DB }, VERSIONE_DATI).pezzi.pezzi.length === 51;
     pendingFasce = [{ Data: document.getElementById('f-visita-data').value, Inizio: '08:00', Fine: '09:00', Persone: 1, proposta: false }];
     renderFasce(); aggiornaConto();
     apriSettore('irrigazione');
-    const bottoni = () => [...document.querySelectorAll('.categorie-pezzi button')];
+    const bottoni = () => [...document.querySelectorAll('.categorie-pezzi:not(.sotto) button')];
     r.categorie = bottoni().map(b => b.textContent.trim()).join();
     const apri = c => bottoni().find(b => b.textContent.trim() === c).click();
     const scelte = () => [...document.querySelectorAll('#elenco-pezzi .pezzo-scelta')];
@@ -1628,12 +1629,20 @@ try {
     const scrivi = (nome, v) => { campo(nome).value = v; campo(nome).dispatchEvent(new Event('input')); };
     r.chiuse = scelte().length === 0;
     apri('Irrigatori');
-    r.molti = scelte().length === 40 && /Altri 5/.test(document.getElementById('elenco-pezzi').textContent);
+    // In Irrigatori gli ugelli stanno sotto il loro bottone, tutti; cercandone uno per
+    // nome si trova anche da fuori. Il codice non si legge e non si cerca.
+    const sotto = () => [...document.querySelectorAll('.categorie-pezzi.sotto button')];
+    r.sotto = scelte().length === 1 && scelte()[0].textContent.includes('Rotore SRM') && sotto().map(b => b.textContent.trim()).join() === 'Ugelli';
     const cerca = document.getElementById('f-cerca-pezzi');
-    cerca.value = 'u-44'; cerca.dispatchEvent(new Event('input'));
-    r.cerca = scelte().length === 1 && document.getElementById('f-cerca-pezzi') === cerca;
+    const cercato = v => { cerca.value = v; cerca.dispatchEvent(new Event('input')); return scelte().length; };
+    r.cerca = cercato('mp 44') === 1 && document.getElementById('f-cerca-pezzi') === cerca && cercato('u-44') === 0;
+    sotto()[0].click();
+    r.molti = scelte().length === 45 && !/Rotore/.test(document.getElementById('elenco-pezzi').textContent);
+    r.senzaCodice = !/U-\d/.test(document.getElementById('scelta-pezzi').textContent);
     apri('Raccorderia');
+    r.sottoSparisce = sotto().length === 0;
     scelte()[0].click();
+    r.senzaCodice = r.senzaCodice && !document.querySelector('.riga-pezzo').textContent.includes('GN-1');
     r.fuoco = document.activeElement === campo('Giunto 25');
     scrivi('Giunto 25', '4');
     // Toccato di nuovo non si raddoppia.
@@ -1675,7 +1684,7 @@ try {
   });
   rispostaPezzi = '<html>errore</html>';
   const pezziDopo = await page.evaluate(async () => {
-    const r = { resta: await scaricaPezzi() === false && DB.pezzi.pezzi.length === 50 };
+    const r = { resta: await scaricaPezzi() === false && DB.pezzi.pezzi.length === 51 };
     DB.pezzi = null; DB.listino = null;
     DB.impostazioni = window.__impPrima;
     await salvaDB({ conta: false });
@@ -1690,7 +1699,8 @@ try {
     pezziTel.scaricati && pezziDopo.resta, JSON.stringify(pezziTel));
   ok('si scelgono per categoria, nell\'ordine dell\'ufficio, Misti compreso, e in fondo i senza categoria',
     pezziTel.categorie === 'Irrigatori,Tubi,Raccorderia,Pozzetto,Misti,Senza categoria' && pezziTel.chiuse, pezziTel.categorie);
-  ok('un elenco lungo si accorcia e si cerca, senza perdere la casella', pezziTel.molti && pezziTel.cerca, JSON.stringify(pezziTel));
+  ok('in Irrigatori c\'è la sottocategoria Ugelli, con tutti gli ugelli, e solo lì', pezziTel.sotto && pezziTel.molti && pezziTel.sottoSparisce, JSON.stringify(pezziTel));
+  ok('i pezzi si cercano per nome, senza perdere la casella, e il codice sul telefono non si legge', pezziTel.cerca && pezziTel.senzaCodice, JSON.stringify(pezziTel));
   ok('toccato un pezzo si scrive subito quanti, e toccato due volte non si raddoppia',
     pezziTel.fuoco && pezziTel.unoSolo, JSON.stringify(pezziTel));
   ok('un pezzo senza quantità ferma il salvataggio: non arriverebbe nel conto', pezziTel.fermato, JSON.stringify(pezziTel));
@@ -7658,7 +7668,8 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     // Il catalogo come lo scriveva il tool fino a ieri: sei colonne, senza categoria.
     await scriviTesto(CARTELLA, FILE, JSON.stringify({ tipo: 'catalogo-irrigazione', versione: 1, aggiornato: '2026-12-10T08:00:00Z',
       ugelli: 'Serie;Modello;Colore;Arco;Pressione;Raggio;Portata;Codice\nHunter Rotator;MP2000;Nero;90°;2,8;4,5;1,2;MP2000-90\n' +
-        'Hunter PS;PS-10;;90°;2;3;2,5;',
+        'Hunter Rotator;MP2000;Nero;180°;2,8;5;2,9;\nHunter PS;PS-10;;90°;2;3;2,5;\nHunter PS;PS-10;;180°;2;3;5;\n' +
+        'Rain;R1;;90°;2;3;1;R1-Q\nRain;R1;;180°;2;3;2;R1-H\nAla gocciolante;Standard;;in linea;;;0;ALA-16',
       materiali: 'Codice;Descrizione;Unità;Per;Ogni;Quanti\nPGV-101;Elettrovalvola 1";n;settore;1;1\n;Centralina;n;;;\n' +
         ';Sensore pioggia;n;;;\nRT-1;Raccordo a T;n;irrigatore-1;1;1\n;Filtro a Y;n;;;\n;Valvola di sfiato;n;;;' }));
     await importaListinoIrrigazione(new File(['PGV-101;Elettrovalvola PGV 1";n;28\nPE25;Tubo PE 25;m;0,90\nMP2000-90;Ugello;n;6,10\nHU-9;Filtro;n;9'], 'l.csv'));
@@ -7675,7 +7686,12 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
       /per settore/.test(tr('PGV-101').textContent) && riga('Centralina').costo === '' && riga('RT-1').inCatalogo &&
       riga('MP2000-90').ugello && riga('MP2000-90').costo === 6.1 && riga('MP2000-90').descrizione === 'Ugello Hunter Rotator MP2000 Nero' &&
       !tr('MP2000-90').querySelector('input[aria-label="codice"]') && !tr('MP2000-90').querySelector('button') &&
-      tr('MP2000-90').textContent.includes('Irrigatori') && !IRRIGAZIONE.articoli.some(a => /PS-10/.test(a.descrizione));
+      tr('MP2000-90').textContent.includes('Irrigatori') &&
+      IRRIGAZIONE.articoli.filter(a => /PS-10/.test(a.descrizione)).length === 1 && IRRIGAZIONE.articoli.filter(a => /MP2000/.test(a.descrizione)).length === 1;
+    r.ala = riga('ALA-16').descrizione === 'Ala gocciolante Standard' && riga('ALA-16').unita === 'm' && /Tubi/.test(tr('ALA-16').textContent) &&
+      !/ugello/i.test(tr('ALA-16').textContent);
+    // Un ugello senza codice si prezza qui.
+    modificaArticoloIrrigazione(indice('Ugello Hunter PS PS-10'), 'costo', '4');
     // Il prezzo per il cliente: acquisto più il ricarico, uno per tutti, e segue mentre si scrive.
     r.ricaricato = document.getElementById('ricaricato-irr-' + indice('PGV-101')).textContent === formattaEuro(36.4);
     modificaRicaricoIrrigazione('50');
@@ -7712,6 +7728,8 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     // Intanto il tool scrive nel catalogo: un ugello e un pozzetto.
     const intanto = await leggiCat();
     intanto.ugelli += '\nNuovo;U2;;90°;2;3;1;U2X';
+    // E dà il codice a un ugello che qui era già prezzato.
+    intanto.ugelli = intanto.ugelli.replace(/(Hunter PS;PS-10;.*);$/gm, '$1;PS10');
     intanto.materiali += '\n;Pozzetto;n;settore;3;1';
     intanto.aggiornato = '2026-12-10T09:00:00Z';
     await scriviTesto(CARTELLA, FILE, JSON.stringify(intanto));
@@ -7744,8 +7762,11 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     const perTel = await leggiTesto(CARTELLA, FILE_PEZZI);
     const pz = leggiPezzi(perTel).pezzi, z = k => pz.find(x => (x.codice || x.nome) === k);
     r.perTelefono = z('GN-1').prezzo === 2.25 && z('GN-1').categoria === 'Raccorderia' && z('PE25').prezzo === 1.5 && z('PE25').unita === 'm' &&
-      z('RT-1').prezzo === '' && z('MP2000-90').categoria === 'Irrigatori' && z('MP2000-90').prezzo === 9.15 && z('I-25') && !z('HU-9') &&
+      z('RT-1').prezzo === '' && z('MP2000-90').categoria === 'Irrigatori' && z('MP2000-90').sotto === 'Ugelli' &&
+      z('MP2000-90').nome === 'Hunter Rotator MP2000 Nero' && z('MP2000-90').prezzo === 9.15 && z('GN-1').sotto === '' && z('I-25') && !z('HU-9') &&
       !/costo|ricarico/.test(perTel);
+    r.nomiTelefono = z('ALA-16').nome === 'Ala gocciolante Standard' && z('ALA-16').categoria === 'Tubi' && z('ALA-16').sotto === '' &&
+      z('R1-Q').nome === 'Rain R1 90°' && z('R1-H').nome === 'Rain R1 180°' && !pz.some(x => /^Ugello/.test(x.nome));
     await ricarica();
     r.nonRiscritto = (await leggiTesto(CARTELLA, FILE_PEZZI)) === perTel;
     // Il conto di un rapportino coi pezzi: per codice, e per nome solo chi il codice non ce l'ha.
@@ -7759,6 +7780,12 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     // Un prezzo deciso in ufficio resta anche se il rapportino torna corretto.
     c('GN-1').prezzo = 3; c('GN-1').manuale = true;
     r.contoManuale = costruisciConteggio(docP, conto).find(x => x.codice === 'GN-1').prezzo === 3;
+    // Il prezzo segue l'ugello che ha avuto il codice dopo; uno senza codice si trova per nome.
+    r.segueCodice = riga('PS10').costo === 4 && !riga('Ugello Hunter PS PS-10');
+    const ps = riga('PS10');
+    ps.codice = '';
+    r.perNome = pezzoDellaRiga({ voce: 'Hunter PS PS-10', codice: '' }, pezziColPrezzo())?.prezzo === 5.2;
+    ps.codice = 'PS10';
     // Senza ricarico niente prezzo: sarebbe quello d'acquisto. Lo zero scritto sì.
     disegnaListino();
     modificaRicaricoIrrigazione('');
@@ -7777,7 +7804,7 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     filtraCategoriaIrrigazione('Tubi');
     const visibili = () => [...document.querySelectorAll('#articoli-irrigazione tr[data-riga]')].filter(x => x.style.display !== 'none')
       .map(x => IRRIGAZIONE.articoli[x.dataset.riga].codice || IRRIGAZIONE.articoli[x.dataset.riga].descrizione);
-    r.filtro = JSON.stringify(visibili()) === '["PE25"]' &&
+    r.filtro = JSON.stringify(visibili().sort()) === '["ALA-16","PE25"]' &&
       document.querySelector('.filtri-irrigazione button[data-categoria="Tubi"]').getAttribute('aria-pressed') === 'true';
     filtraCategoriaIrrigazione('Pozzetto');
     cercaArticoliIrrigazione('xc');
@@ -7794,6 +7821,24 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     await salvaListinoIrrigazione();
     r.nonRiscrive = (await leggiCat()).aggiornato === primaDi && riga('HU-9').descrizione === 'Filtro a rete';
     window.__catalogoUfficio = await leggiTesto(CARTELLA, FILE);
+    // Un ugello aggiunto nel tool compare tornando sulla finestra, senza Ricontrolla; ma
+    // non mentre qualcuno sta scrivendo un prezzo.
+    const dalToolOra = await leggiCat();
+    dalToolOra.ugelli += '\nNuovo;U3;;90°;2;3;1;';
+    await scriviTesto(CARTELLA, FILE, JSON.stringify(dalToolOra));
+    vaiA('listino');
+    while (CATALOGO_IN_LETTURA) await new Promise(k => setTimeout(k, 5));
+    r.alRitorno = !!tr('Ugello Nuovo U3') && leggiPezzi(await leggiTesto(CARTELLA, FILE_PEZZI)).pezzi.some(x => x.nome === 'Nuovo U3');
+    dalToolOra.ugelli += '\nNuovo;U4;;90°;2;3;1;';
+    await scriviTesto(CARTELLA, FILE, JSON.stringify(dalToolOra));
+    const inUso = tr('Ugello Nuovo U3').querySelector('input');
+    inUso.focus();
+    await rinfrescaCatalogoIrrigazione();
+    r.nonDisturba = inUso.isConnected && !riga('Ugello Nuovo U4');
+    inUso.blur();
+    window.dispatchEvent(new Event('focus'));
+    while (CATALOGO_IN_LETTURA) await new Promise(k => setTimeout(k, 5));
+    r.alFuoco = !!tr('Ugello Nuovo U4');
     // Un catalogo che c'è e non si legge non si riscrive, e lo dice.
     await scriviTesto(CARTELLA, FILE, '{"tipo":"catalogo-irr');
     await ricarica();
@@ -7815,8 +7860,13 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     vaiA('preventivi');
     return r;
   }, rapportinoColPezzo);
-  ok('nel listino dell\'irrigazione ci sono i pezzi del catalogo del tool: nome e regola da lì, gli ugelli col codice fra gli Irrigatori',
+  ok('nel listino dell\'irrigazione ci sono i pezzi del catalogo del tool: nome e regola da lì, gli ugelli tutti, una volta sola, fra gli Irrigatori',
     catUff.unita, JSON.stringify(catUff));
+  ok('un pezzo aggiunto nel tool compare in Listino tornandoci, senza Ricontrolla e senza disturbare chi scrive',
+    catUff.alRitorno && catUff.nonDisturba && catUff.alFuoco, JSON.stringify(catUff));
+  ok('l\'ala gocciolante non è un ugello: sta fra i Tubi, a metri', catUff.ala, JSON.stringify(catUff));
+  ok('al telefono gli ugelli vanno senza «Ugello» davanti, e due codici con lo stesso nome li distingue l\'arco', catUff.nomiTelefono, JSON.stringify(catUff));
+  ok('il prezzo di un ugello senza codice si trova per nome, e lo segue quando nel tool ha il codice', catUff.segueCodice && catUff.perNome, JSON.stringify(catUff));
   ok('accanto al prezzo d\'acquisto c\'è quello per il cliente, col ricarico unico, che segue mentre si scrive',
     catUff.ricaricato && catUff.segue, JSON.stringify(catUff));
   ok('«da completare nel tool» compare solo per un Irrigatore', catUff.spunta, JSON.stringify(catUff));
