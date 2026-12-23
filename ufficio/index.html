@@ -981,6 +981,7 @@ const FILE_FRASI = 'frasi-preventivo.json';
 // listino viaggia fino al telefono per chi paga sul posto.
 const FILE_LISTINO_IRRIGAZIONE = 'listino-irrigazione.json';
 const FILE_CATALOGO_IRRIGAZIONE = 'catalogo-irrigazione.json';
+const FILE_PEZZI = 'pezzi-irrigazione.json';
 const FILE_IMPOSTAZIONI = 'impostazioni.json';
 const FILE_LAVAGNA = 'lavagna.json';
 // L'agenda che l'ufficio manda in cantiere: la scrive qui, il telefono la legge
@@ -1305,6 +1306,7 @@ async function leggiTuttaLaCartella() {
   await assorbiAppuntamenti();
   await assorbiModificheClienti();
   await rinfrescaAgenda();
+  await aggiornaPezziTelefono();
 }
 
 // Quello che scrive solo l'ufficio. I rapportini, le prenotazioni e i rilievi
@@ -1855,6 +1857,7 @@ function operazioneDellaRiga(doc, riga) {
 }
 
 function costruisciConteggio(doc, precedenti) {
+  const pezzi = (doc.righe || []).some(r => r.pezzo) ? pezziColPrezzo() : [];
   const precedentiTutte = Array.isArray(precedenti) ? precedenti : [];
   const gruppi = precedentiTutte.filter(x => x.gruppo);
   // Le righe dentro un gruppo si riallineano come le altre — la quantità segue il
@@ -1880,7 +1883,7 @@ function costruisciConteggio(doc, precedenti) {
     // due regole diverse farebbero due totali diversi per lo stesso lavoro. Il
     // prodotto, quando c'è, vince sulla voce: «Concime» è una categoria,
     // «Nitrophoska Gold» è quello che hai comprato.
-    const daListino = prezzoDellaRiga(doc, r, LISTINO);
+    const daListino = prezzoDellaRiga(doc, r, LISTINO, pezzi);
     const inListino = daListino.voce;
     const daProdotto = prodottoDellaRiga(doc, r);
     const op = daListino.operazione;
@@ -1929,6 +1932,8 @@ function costruisciConteggio(doc, precedenti) {
       prezzo,
       manuale,
       daCantiere,
+      // Il codice del pezzo si legge in ufficio, accanto alla voce; al cliente no.
+      ...(r.pezzo ? { pezzo: true, codice: r.codice || '' } : {}),
       // Il verde dice se è pesato in discarica o stimato a occhio: è la prima
       // cosa da sapere prima di mandare il conto.
       ...(r.voceID === VOCE_VERDE && typeof r.pesato === 'boolean' ? { pesato: r.pesato } : {}),
@@ -2015,7 +2020,7 @@ function usaSommaGruppo(i) {
 // Il foglio del cliente e la mail usano `r.voce` e basta, e non passano di qui:
 // il nome commerciale — diserbi compresi — non esce su un documento.
 function voceConProdotto(r) {
-  return r.prodotto ? r.voce + ' — ' + r.prodotto : r.voce;
+  return r.prodotto ? r.voce + ' — ' + r.prodotto : r.pezzo && r.codice ? r.voce + ' — ' + r.codice : r.voce;
 }
 
 function importoRiga(r) {
@@ -2886,6 +2891,17 @@ function riassuntoRicontrolla() {
 // La più recente per prima. Le righe sono poche e corte apposta: un elenco lungo
 // non si legge, e quello che non si legge tanto vale non scriverlo.
 const NOVITA = [
+  {
+    versione: '2026-12-23',
+    data: '2026-12-23',
+    titolo: 'I pezzi dell\'irrigazione dal telefono',
+    righe: [
+      'Dal **telefono**, nel settore Irrigazione della visita, si scelgono i pezzi del catalogo: categoria, pezzo, quanti. Nel conto arrivano **già col prezzo ricaricato**, trovato per codice, e il codice si legge accanto alla voce (al cliente non va).',
+      'Il **ricarico** si scrive in Listino › Irrigazione: finché è vuoto, quei pezzi arrivano senza prezzo. Al telefono va il prezzo per il cliente, mai quello d\'acquisto.',
+      'C\'è la categoria nuova **Misti**. I pezzi senza categoria sul telefono stanno in fondo, in «Senza categoria».',
+      'Serve lo **script alla versione 11**: va ridistribuito.',
+    ],
+  },
   {
     versione: '2026-12-11',
     data: '2026-12-11',
@@ -9972,6 +9988,7 @@ async function salvaListinoIrrigazione() {
   // Un catalogo che non si è potuto scrivere tiene le righe da mandare: a una
   // rilettura della cartella sparirebbero, e con loro le categorie scelte.
   IRRIGAZIONE_DA_SALVARE = !catalogoFatto;
+  await aggiornaPezziTelefono();
   disegna();
   if (catalogoFatto) avvisa('Listino dell\'irrigazione salvato');
   return catalogoFatto;
@@ -10087,12 +10104,43 @@ function modificaRicaricoIrrigazione(valore) {
     const el = document.getElementById('ricaricato-irr-' + j);
     if (el) el.textContent = formattaEuro(prezzoRicaricatoIrrigazione(a));
   });
+  const manca = document.getElementById('senza-ricarico');
+  if (manca) manca.style.display = IRRIGAZIONE.ricarico === '' && IRRIGAZIONE.articoli.some(a => a.costo !== '') ? 'block' : 'none';
   segnaIrrigazioneDaSalvare();
 }
 
 function prezzoRicaricatoIrrigazione(a) {
   if (!a || a.costo === '' || a.costo == null) return '';
+  // Senza un ricarico scritto il prezzo per il cliente non c'è: sarebbe quello
+  // d'acquisto, e un conto uscirebbe a prezzo di costo senza che nessuno l'abbia
+  // deciso. Chi lo vuole davvero scrive 0.
+  if (IRRIGAZIONE.ricarico === '' || IRRIGAZIONE.ricarico == null) return '';
   return alCentesimoUfficio(a.costo * (1 + numeroDaTesto(IRRIGAZIONE.ricarico) / 100));
+}
+
+// I pezzi col prezzo per il cliente, nella forma che `prezzoDellaRiga()` sa leggere.
+const pezziColPrezzo = articoli => (articoli || IRRIGAZIONE.articoli).map(a => ({ codice: a.codice, nome: a.descrizione,
+  unita: a.unita, categoria: a.categoria || '', prezzo: prezzoRicaricatoIrrigazione(a) }));
+
+// L'elenco che il telefono scarica con la chiave, per scegliere un pezzo in giardino:
+// solo quelli del catalogo — il listino del fornitore intero sarebbero centinaia di
+// articoli mai usati — e senza il prezzo d'acquisto. Come l'agenda lo scrive
+// l'ufficio da sé: a ogni rilettura della cartella, che è quando si vede un pezzo
+// aggiunto dal tool, e salvando il listino. Uguale a quello che c'è non si riscrive.
+// Da un catalogo o da un listino non letti non si scrive niente: i pezzi in giardino
+// sparirebbero, o resterebbero senza prezzo.
+async function aggiornaPezziTelefono() {
+  if (!CATALOGO_IRR || CARTELLA_VUOTA || IRRIGAZIONE_DA_SALVARE) return;
+  if (NON_LETTI.has(FILE_CATALOGO_IRRIGAZIONE) || NON_LETTI.has(FILE_LISTINO_IRRIGAZIONE)) return;
+  const doc = costruisciPezzi(pezziColPrezzo(IRRIGAZIONE.articoli.filter(a => a.inCatalogo)));
+  let prima = null;
+  try { prima = leggiPezzi(await leggiTesto(CARTELLA, FILE_PEZZI)); } catch (e) { /* non c'è, o è rotto: si scrive */ }
+  if (prima && JSON.stringify(prima.pezzi) === JSON.stringify(doc.pezzi)) return;
+  try {
+    await scriviTesto(CARTELLA, FILE_PEZZI, JSON.stringify(doc, null, 1));
+  } catch (e) {
+    avvisa('Non ho potuto aggiornare i pezzi dell\'irrigazione per il telefono: ' + e.message, true);
+  }
 }
 
 function aggiungiArticoloIrrigazione(codice, descrizione, unita) {
@@ -10150,7 +10198,6 @@ function filtraArticoliIrrigazione() {
 // scritto nel frattempo — un ugello, una regola — resta. Le regole del catalogo
 // (Per, Ogni, Quanti) e gli ugelli si cambiano solo nel tool.
 const VERSIONE_CATALOGO_IRRIGAZIONE = 1;
-const CATEGORIE_IRRIGAZIONE = ['Irrigatori', 'Tubi', 'Raccorderia', 'Pozzetto'];
 let CATALOGO_IRR = null;
 let FILTRO_IRRIGAZIONE = '';
 let IRR_TOLTI = [];
@@ -10355,7 +10402,8 @@ function sezioneListinoIrrigazione() {
   let html = '<div class="scheda" id="listino-irrigazione"><div class="titolo-sezione">Irrigazione · i pezzi e i prezzi d\'acquisto</div>';
   html += '<p class="meta">I pezzi del <strong>catalogo del tool</strong> dei settori e i prezzi del fornitore, per ' +
     '<strong>codice</strong>: è da lì che il preventivo trova il prezzo. Un pezzo con una categoria è anche nel catalogo ' +
-    'del tool, e si aggiunge da qui. Il prezzo per il cliente è l\'acquisto più il ricarico, uguale per tutti.</p>';
+    'del tool, e si aggiunge da qui. Il prezzo per il cliente è l\'acquisto più il ricarico, uguale per tutti: è quello ' +
+    'dei pezzi segnati <strong>dal telefono</strong>.</p>';
   if (!CATALOGO_IRR && !NON_LETTI.has(FILE_CATALOGO_IRRIGAZIONE)) {
     html += '<p class="avvertenza">Il catalogo del tool non è ancora nella cartella: apri una volta 💧 Irrigazione ' +
       'da questo PC, e i suoi pezzi compaiono qui.</p>';
@@ -10367,6 +10415,9 @@ function sezioneListinoIrrigazione() {
     perValore(formattaQuantita(IRRIGAZIONE.ricarico)) + '" oninput="modificaRicaricoIrrigazione(this.value)"> %</label> ' +
     '<input type="text" placeholder="Cerca per codice o nome" value="' + perValore(CERCA_IRRIGAZIONE) + '" ' +
       'oninput="cercaArticoliIrrigazione(this.value)" style="max-width:280px" aria-label="cerca articolo"></div>';
+  html += '<p class="avvertenza" id="senza-ricarico" style="display:' +
+    (IRRIGAZIONE.ricarico === '' && IRRIGAZIONE.articoli.some(a => a.costo !== '') ? 'block' : 'none') +
+    '">Manca il ricarico: finché non lo scrivi, i pezzi segnati dal telefono arrivano nel conto senza prezzo.</p>';
   const quanti = c => IRRIGAZIONE.articoli.filter(a => (a.categoria || '-') === c).length;
   html += '<div class="filtri-irrigazione" role="group" aria-label="categoria">' +
     [['', 'Tutti', IRRIGAZIONE.articoli.length]].concat(CATEGORIE_IRRIGAZIONE.map(c => [c, c, quanti(c)]), [['-', 'Senza categoria', quanti('-')]])

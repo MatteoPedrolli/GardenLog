@@ -204,7 +204,8 @@ cosa spuntata.
 
 **Un settore `Libero` ha righe scritte a mano** — cosa, quanti, unità — per i lavori
 dove le voci cambiano ogni volta: l'irrigazione (un'elettrovalvola, sei
-irrigatori, quaranta metri di tubo). Sono operazioni senza tipo con `Settore`, e
+irrigatori, quaranta metri di tubo), che i pezzi li fa anche scegliere dal catalogo
+(sotto, *L'impianto di irrigazione*). Sono operazioni senza tipo con `Settore`, e
 partono nel conto come voci col loro nome e la loro quantità, senza prezzo. Una
 riga vuota al salvataggio si lascia cadere; una con la quantità e senza «cosa» ferma
 il salvataggio.
@@ -572,7 +573,7 @@ prima. Un file, un solo autore — il telefono deposita, l'ufficio legge, e l'ag
 **In lettura lo script sa nominare pochi file.** `doGet` prende il nome da
 `LEGGIBILI` e da `RISERVATI`, non dalla richiesta: un nome che arriva da chi chiama
 farebbe di quel `?documento=` un modo per leggersi la lavagna o le impostazioni. Il
-listino e l'anagrafica escono, ma solo con la chiave. Le liste sono corte e vanno
+listino, l'anagrafica e i pezzi dell'irrigazione escono, ma solo con la chiave. Le liste sono corte e vanno
 tenute così.
 
 ## L'app del capo: la pagina Prossimi e nient'altro
@@ -1295,9 +1296,11 @@ del giorno dell'ufficio.
 modifiche». Fondere due testi di catalogo riga per riga vorrebbe dire indovinare chi ha ragione.
 
 **I materiali hanno una categoria**, la settima colonna (`Codice;Descrizione;Unità;Per;Ogni;
-Quanti;Categoria`): Irrigatori, Tubi, Raccorderia, Pozzetto — centraline, collettori, sensori.
-Facoltativa: i cataloghi di prima ne hanno sei e si leggono uguali. È come il listino
-dell'ufficio raccoglie i pezzi, e servirà al telefono per sceglierli per categoria.
+Quanti;Categoria`): Irrigatori, Tubi, Raccorderia, Pozzetto — centraline, collettori, sensori —,
+Misti. Facoltativa: i cataloghi di prima ne hanno sei e si leggono uguali. È come il listino
+dell'ufficio raccoglie i pezzi, e come il telefono li fa scegliere. L'elenco sta in
+`CATEGORIE_IRRIGAZIONE`, in `rapportino.js`, e **una seconda volta nel tool**, che quel file non
+lo carica: una categoria nuova va in tutti e due, e il giro di prova li confronta.
 
 **Aprire un progetto non cambia il catalogo**: entrano solo le voci che mancano, e di quelle che
 ci sono si riempie il codice se nel catalogo è vuoto. Prima il progetto rimetteva il catalogo
@@ -1376,6 +1379,31 @@ ma in `daCompletare`, e il tool **all'apertura lo chiede** (`mostraDaCompletare(
 `<dialog>`) — serie, modello, arco, pressione, raggio, portata — e ne fa un ugello; oppure «Non
 è un ugello» lo mette fra i materiali sotto Irrigatori (un corpo, un rotore, contati dalle
 regole); «Più tardi» lo lascia nel file, e in alto resta il bottone per riprenderlo.
+
+**Dal telefono si scelgono i pezzi** (`sceltaPezzi()`, `scegliPezzo()`): nel settore Irrigazione
+della visita, la categoria, il pezzo, quanti; li trova anche la ricerca in cima. Prima c'erano
+solo righe a mano, e «giunto 25» in ufficio era da cercare sul listino indovinando quale. La riga
+a mano resta, per quello che nel catalogo non c'è. Un pezzo è un'operazione senza tipo come
+quelle, con `Pezzo` e `Codice`; nel rapportino viaggia con `pezzo: true` e `codice`, sulla riga e
+sull'operazione, senza alzare `VERSIONE_RAPPORTINO`. **Senza quantità ferma il salvataggio**: non
+arriverebbe nel conto, e non se ne accorgerebbe nessuno. Nello storico i pezzi sono un'etichetta
+sola, come le piante.
+
+**L'elenco lo scrive l'ufficio**, in `pezzi-irrigazione.json` (`aggiornaPezziTelefono()`), a ogni
+rilettura della cartella e al Salva del listino, solo se è cambiato: i pezzi del catalogo col
+**prezzo per il cliente**, già ricaricato. Il telefono non legge catalogo e listino da sé: dal
+prezzo d'acquisto e dal ricarico si leggerebbe il margine, e quelli non escono dalla cartella. Sta
+fra i `RISERVATI` dello script (versione 11), e il telefono ne tiene una copia in `DB.pezzi`
+(assente = non ancora scaricati, nessuna versione alzata). Se non ci sono, il settore **dice
+perché**: la chiave, lo script da ridistribuire. Da un catalogo o un listino non letti non si
+scrive: i pezzi in giardino sparirebbero.
+
+**Nel conto il prezzo arriva già ricaricato**, sempre da `prezzoDellaRiga()`, che lo cerca per
+codice (`pezzoDellaRiga()`; per nome solo chi il codice non ce l'ha) — così il totale di chi paga
+sul posto e il conto dell'ufficio sono lo stesso. **Senza un ricarico scritto il prezzo non c'è**
+(`prezzoRicaricatoIrrigazione()`): sarebbe quello d'acquisto, e un conto uscirebbe a prezzo di
+costo senza che nessuno l'abbia deciso; chi lo vuole scrive 0. Il codice si legge in ufficio
+accanto alla voce, al cliente non va.
 
 **La scheda di cantiere dice cosa va su quale settore** — «Settore 1 · 17,74 l/min:
 4 × Hunter Rotator MP2000 Nero 90°» —, sotto i materiali, senza prezzi. Al cliente va

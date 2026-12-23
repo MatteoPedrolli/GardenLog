@@ -85,6 +85,8 @@ function costruisciRapportino({ visita, cliente, operazioni, tipi, voci, concimi
         settore: o.SettoreNome || '',
         prato: !!o.Flag_prato && String(o.Flag_prato).trim() !== '',
         siepe: !!o.Flag_siepe && String(o.Flag_siepe).trim() !== '',
+        // Un pezzo scelto dal catalogo dell'irrigazione, col codice del fornitore.
+        ...(o.Pezzo ? { pezzo: true, codice: o.Codice || '' } : {}),
       };
     }),
     // Le righe viaggiano con le quantità e senza prezzi: il listino sta in
@@ -106,6 +108,11 @@ function costruisciRapportino({ visita, cliente, operazioni, tipi, voci, concimi
         // occhio, e da quale conferimento viene. Solo sul verde, e senza alzare
         // la versione: un ufficio che non lo conosce lo ignora.
         ...(r.VoceID === VOCE_VERDE ? pesataDelVerde(op || r) : {}),
+        // Un pezzo dell'irrigazione porta il suo codice: è con quello che l'ufficio
+        // trova il prezzo, e il nome non basta — cambia una parola e non si trova
+        // più. Senza alzare la versione: un ufficio che non lo conosce vede una riga
+        // scritta a mano, com'era prima.
+        ...(op && op.Pezzo ? { pezzo: true, codice: op.Codice || '' } : {}),
       };
     }),
     // Niente «prossimo intervento»: quello che c'è da fare la prossima volta è
@@ -1177,11 +1184,61 @@ function leggiListinoUfficio(grezzo) {
   };
 }
 
+// ── I PEZZI DELL'IRRIGAZIONE ──
+// Il catalogo del tool e i prezzi del fornitore stanno in ufficio, in due file. Al
+// telefono ne arriva uno solo, scritto dall'ufficio: i pezzi con la loro categoria e
+// il prezzo **per il cliente**, già ricaricato. Il prezzo d'acquisto e il ricarico
+// non ci sono: in giardino non servono, e quel file esce dalla cartella.
+const VERSIONE_PEZZI = 1;
+// Le stesse del tool dei settori, che non carica questo file e ne ha una copia sua.
+const CATEGORIE_IRRIGAZIONE = ['Irrigatori', 'Tubi', 'Raccorderia', 'Pozzetto', 'Misti'];
+
+function costruisciPezzi(pezzi) {
+  return {
+    tipo: 'pezzi-irrigazione', versione: VERSIONE_PEZZI, aggiornato: new Date().toISOString(),
+    pezzi: (pezzi || []).map(p => ({ codice: p.codice || '', nome: p.nome || p.codice || '', unita: p.unita || 'n',
+      categoria: p.categoria || '', prezzo: prezzoValido(p.prezzo) ? Number(p.prezzo) : '' })).filter(p => p.nome),
+  };
+}
+
+function leggiPezzi(grezzo) {
+  let doc = grezzo;
+  if (typeof grezzo === 'string') {
+    try { doc = JSON.parse(grezzo); }
+    catch (e) { throw new Error('Il file non è leggibile: non è JSON valido'); }
+  }
+  if (doc && doc.status === 'error') throw new Error(doc.msg || 'il servizio ha rifiutato');
+  if (!doc || doc.tipo !== 'pezzi-irrigazione') throw new Error('Questo file non è l\'elenco dei pezzi dell\'irrigazione');
+  const versione = Number(doc.versione) || 0;
+  if (versione !== VERSIONE_PEZZI) {
+    throw new Error(`Pezzi della versione ${versione || '?'}: questa app legge la ${VERSIONE_PEZZI}`);
+  }
+  return {
+    tipo: 'pezzi-irrigazione', versione, aggiornato: doc.aggiornato || '',
+    pezzi: (Array.isArray(doc.pezzi) ? doc.pezzi : []).filter(p => p && (p.nome || p.codice)).map(p => ({
+      codice: String(p.codice || ''), nome: String(p.nome || p.codice), unita: String(p.unita || 'n'),
+      categoria: String(p.categoria || ''), prezzo: prezzoValido(p.prezzo) ? Number(p.prezzo) : '' })),
+  };
+}
+
+// Il pezzo di una riga: per codice, se ce l'ha; se no per nome. Un codice che
+// l'elenco non conosce non si cerca per nome: due pezzi con lo stesso nome e codici
+// diversi sono due prezzi diversi. È la regola del preventivo.
+function pezzoDellaRiga(riga, pezzi) {
+  const pulito = t => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const tutti = pezzi || [];
+  const codice = pulito(riga.codice);
+  if (codice) return tutti.find(p => pulito(p.codice) === codice) || null;
+  const nome = pulito(riga.voce);
+  return nome ? tutti.find(p => !p.codice && pulito(p.nome) === nome) || tutti.find(p => pulito(p.nome) === nome) || null : null;
+}
+
 // Quanto vale una riga del rapportino a listino. Il prezzo delle piante arriva
 // dal cantiere, che lo legge sull'etichetta del vaso; poi il prodotto, quando ha
 // un prezzo suo («Nitrophoska», non «Concime»); poi la voce. Una voce o un
-// prodotto a corpo valgono 1, qualunque sia la quantità.
-function prezzoDellaRiga(doc, riga, listino) {
+// prodotto a corpo valgono 1, qualunque sia la quantità. Un pezzo dell'irrigazione
+// non ha una voce: il suo prezzo, già ricaricato, sta fra i pezzi.
+function prezzoDellaRiga(doc, riga, listino, pezzi) {
   const voci = (listino && listino.voci) || [];
   const prodotti = (listino && listino.prodotti) || [];
   const voce = riga.voceID ? voci.find(v => v.voceID === riga.voceID) || null : null;
@@ -1193,6 +1250,10 @@ function prezzoDellaRiga(doc, riga, listino) {
   if (dalCantiere != null) prezzo = dalCantiere;
   else if (prodotto && prezzoValido(prodotto.prezzo)) prezzo = Number(prodotto.prezzo);
   else if (voce && prezzoValido(voce.prezzo)) prezzo = Number(voce.prezzo);
+  else if (riga.pezzo) {
+    const pezzo = pezzoDellaRiga(riga, pezzi);
+    if (pezzo && prezzoValido(pezzo.prezzo)) prezzo = Number(pezzo.prezzo);
+  }
   const aCorpo = prodotto ? !!prodotto.aCorpo : !!(voce && voce.aCorpo);
   return { prezzo, dalCantiere, aCorpo, voce, prodotto, operazione: op };
 }
@@ -1200,11 +1261,11 @@ function prezzoDellaRiga(doc, riga, listino) {
 // Il totale del rapportino a listino, e le righe che non ci sono dentro perché
 // manca il prezzo o la quantità: un totale che sembra finito mentre gli manca il
 // noleggio fa incassare meno, e va detto quale manca.
-function contoSulPosto(doc, listino) {
+function contoSulPosto(doc, listino, pezzi) {
   let totale = 0;
   const mancano = [];
   ((doc && doc.righe) || []).forEach(r => {
-    const p = prezzoDellaRiga(doc, r, listino);
+    const p = prezzoDellaRiga(doc, r, listino, pezzi);
     const q = p.aCorpo ? 1 : (prezzoValido(r.quantita) ? Number(r.quantita) : null);
     if (p.prezzo === '' || q == null) mancano.push(r.voce || (p.voce && p.voce.voce) || 'voce senza nome');
     else totale += q * p.prezzo;
@@ -1216,6 +1277,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     VERSIONE_RAPPORTINO, costruisciRapportino, leggiRapportino, nomeFileRapportino, incassoDellaVisita,
     VERSIONE_LISTINO, leggiListinoUfficio, prezzoDellaRiga, contoSulPosto,
+    VERSIONE_PEZZI, CATEGORIE_IRRIGAZIONE, costruisciPezzi, leggiPezzi, pezzoDellaRiga,
     VERSIONE_APPUNTAMENTO, costruisciAppuntamento, leggiAppuntamento, nomeFileAppuntamento, origineDellaPrenotazione,
     TIPI_LAVORO, tipiLavoro, tipoLavoro,
     VERSIONE_AGENDA, APPUNTAMENTI_IN_AGENDA, costruisciAgenda, leggiAgenda, etichettaMezzaGiornata,

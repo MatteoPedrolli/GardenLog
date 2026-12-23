@@ -17,7 +17,7 @@
  *
  * PERCHÉ "CHIUNQUE": l'app sul telefono non è collegata a un account Google, e
  * non può autenticarsi. Chi conosce l'indirizzo può depositare un file in questa
- * cartella e leggere l'agenda — nient'altro: non l'archivio, e il listino,
+ * cartella e leggere l'agenda — nient'altro: non l'archivio, e i prezzi,
  * l'anagrafica e i sopralluoghi solo se ha anche la chiave. Se l'indirizzo
  * dovesse girare, si rifà la distribuzione e cambia; se gira la chiave, si cambia
  * la proprietà e la si riscrive sul telefono.
@@ -97,6 +97,10 @@ const RISERVATI = {
   // Non porta dati di persone, ma sono i prezzi dell'azienda, e senza chiave
   // non escono.
   listino: 'listino.json',
+  // I pezzi dell'irrigazione, da scegliere in giardino: nome, categoria e prezzo
+  // per il cliente. Il prezzo d'acquisto e il ricarico non ci sono dentro, ma sono
+  // comunque prezzi dell'azienda, e senza chiave non escono.
+  pezzi: 'pezzi-irrigazione.json',
 };
 
 function doPost(e) {
@@ -136,7 +140,7 @@ function doGet(e) {
     if (!quale) {
       // Dice se la chiave c'è, mai quale sia: serve a verificare da un browser
       // che la distribuzione sia quella giusta e la chiave impostata.
-      return risposta({ status: 'ok', servizio: 'rapportini', versione: 10,
+      return risposta({ status: 'ok', servizio: 'rapportini', versione: 11,
         accetta: Object.keys(CARTELLE).concat(Object.keys(IN_RADICE)), leggibili: Object.keys(LEGGIBILI),
         riservati: Object.keys(RISERVATI), chiave: chiave ? 'impostata' : 'manca' });
     }

@@ -211,6 +211,17 @@ dell'impianto e si cambia lì. Le ore della posa si scrivono nel preventivo, all
 riga «Manodopera». Correggendo il progetto e reimportandolo, le quantità seguono il
 progetto e quello deciso in ufficio resta.
 
+### I pezzi scelti dal telefono
+
+Nel settore Irrigazione della visita il telefono fa scegliere i pezzi del catalogo:
+categoria, pezzo, quanti. L'elenco glielo prepara l'ufficio in `pezzi-irrigazione.json`,
+a ogni apertura e salvando il Listino: solo i pezzi del catalogo, col prezzo **per il
+cliente** (acquisto più ricarico). Il prezzo d'acquisto resta in ufficio. Il file non si
+modifica a mano.
+
+Esce solo con la chiave di lettura, e serve lo script alla versione 11: con quello di
+prima il telefono dice che va ridistribuito, e le righe si scrivono a mano.
+
 ## Due pezzi da installare, una volta sola
 
 **1. Lo script che riceve** — `ricevi-rapportini.gs`, da incollare in

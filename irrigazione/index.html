@@ -186,7 +186,7 @@ tr.mano td input.q{background:#FBF1DC}
         i T della linea; <code>irrigatore-1 Hunter PS</code> solo per quella serie), <code>settore</code> (conta anche un
         settore di sola ala gocciolante), <code>impianto</code>; vuoto vuol dire che
         si aggiunge a mano. <b>Ogni</b> e <b>Quanti</b>: «settore;3;1» è un pozzetto ogni tre settori, «settore;1;2» due raccordi
-        per settore. <b>Categoria</b> è una di Irrigatori, Tubi, Raccorderia, Pozzetto: è come il listino dell'ufficio
+        per settore. <b>Categoria</b> è una di Irrigatori, Tubi, Raccorderia, Pozzetto, Misti: è come il listino dell'ufficio
         raccoglie i pezzi, e un pezzo si può aggiungere anche da lì. Il codice di un ugello si scrive come ottava colonna
         del catalogo ugelli.</p>
       <textarea id="matText"></textarea>
@@ -1120,7 +1120,7 @@ function parseMateriali(text){
 // La categoria è una settima colonna, facoltativa: i cataloghi di prima ne hanno sei e
 // si leggono uguali. Le categorie sono quelle del listino dell'ufficio, e lì si scelgono
 // da un menù: scritta qui con un'altra maiuscola resta la stessa.
-const CATEGORIE = ['Irrigatori', 'Tubi', 'Raccorderia', 'Pozzetto'];
+const CATEGORIE = ['Irrigatori', 'Tubi', 'Raccorderia', 'Pozzetto', 'Misti'];
 function categoriaScritta(t){
   const x = String(t || '').trim();
   return CATEGORIE.find(c => c.toLowerCase() === x.toLowerCase()) || x;

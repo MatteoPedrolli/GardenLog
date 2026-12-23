@@ -327,6 +327,11 @@ try {
       : anagraficaDalServizio,
   }));
 
+  // I pezzi dell'irrigazione, chiesti anche aprendo il settore: uno script di prima
+  // non li conosce, ed è quello che risponde finché una prova non dice altro.
+  let rispostaPezzi = JSON.stringify({ status: 'error', msg: 'documento non leggibile: pezzi' });
+  await ctx.route(CONSEGNA + '?documento=pezzi*', r => r.fulfill({ status: 200, contentType: 'application/json', body: rispostaPezzi }));
+
   ok('senza indirizzo di consegna non parte niente e lo dice', await page.evaluate(async () => {
     DB.impostazioni.UrlRapportini = '';
     try { await consegnaRapportino({ tipo: 'rapportino', id: 'x' }); return false; }
@@ -1577,6 +1582,127 @@ try {
     sulPosto.preso && sulPosto.salvato && sulPosto.nelRapportino, JSON.stringify(sulPosto));
   ok('lo storico lo dice, riaprendo lo si ritrova, e togliendolo sparisce dal rapportino',
     sulPosto.nelloStorico && sulPosto.riaperto && sulPosto.tolto, JSON.stringify(sulPosto));
+
+  // ── i pezzi dell'irrigazione ──
+  // Si scelgono dal catalogo dell'ufficio: categoria, pezzo, quanti. Il pezzo viaggia
+  // col suo codice, e il totale sul posto lo conta al prezzo già ricaricato.
+  await ctx.route(CONSEGNA + '?documento=listino*', r => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ tipo: 'listino', versione: 1, voci: [{ voceID: 'manodopera', voce: 'Manodopera', unita: 'h', prezzo: 30 },
+      { voceID: 'trasferimento', voce: 'Trasferimento', unita: '', prezzo: 15 }], prodotti: [] }) }));
+  const pezziPrima = await page.evaluate(async u => {
+    const r = {};
+    window.__impPrima = { ...DB.impostazioni };
+    DB.impostazioni.UrlRapportini = u;
+    DB.impostazioni.ChiaveLettura = '';
+    DB.pezzi = null;
+    r.senzaChiave = await scaricaPezzi() === false && DB.pezzi === null;
+    openNuovaVisita();
+    selectVisitaCliente(DB.clienti[0].ClienteID, DB.clienti[0].Cliente);
+    apriSettore('irrigazione');
+    const testo = () => document.getElementById('scelta-pezzi').textContent;
+    r.diceChiave = /chiave di lettura/.test(testo());
+    DB.impostazioni.ChiaveLettura = 'segreta';
+    await scaricaPezzi();
+    r.diceScript = /ridistribuito/.test(testo());
+    r.altroveNo = (apriSettore('prato'), !document.getElementById('scelta-pezzi'));
+    return r;
+  }, CONSEGNA);
+  rispostaPezzi = JSON.stringify({ tipo: 'pezzi-irrigazione', versione: 1, aggiornato: '2026-12-23T08:00:00Z', pezzi: [
+    { codice: 'GN-1', nome: 'Giunto 25', unita: 'n', categoria: 'Raccorderia', prezzo: 1.95 },
+    { codice: 'PE25', nome: 'Tubo PE 25', unita: 'm', categoria: 'Tubi', prezzo: 1.17 },
+    { codice: '', nome: 'Elettrovalvola 1"', unita: 'n', categoria: 'Pozzetto', prezzo: 36.4 },
+    { codice: 'NV', nome: 'Nastro dell\'idraulico', unita: 'n', categoria: 'Misti', prezzo: '' },
+    { codice: 'Q-1', nome: 'Pezzo senza posto', unita: 'n', categoria: '', prezzo: 2 },
+    ...Array.from({ length: 45 }, (_, i) => ({ codice: 'U-' + i, nome: 'Ugello ' + i, unita: 'n', categoria: 'Irrigatori', prezzo: 5 }))] });
+  const pezziTel = await page.evaluate(async () => {
+    const r = {};
+    r.scaricati = await scaricaPezzi() && DB.pezzi.pezzi.length === 50 && leggiDati({ ...DB }, VERSIONE_DATI).pezzi.pezzi.length === 50;
+    pendingFasce = [{ Data: document.getElementById('f-visita-data').value, Inizio: '08:00', Fine: '09:00', Persone: 1, proposta: false }];
+    renderFasce(); aggiornaConto();
+    apriSettore('irrigazione');
+    const bottoni = () => [...document.querySelectorAll('.categorie-pezzi button')];
+    r.categorie = bottoni().map(b => b.textContent.trim()).join();
+    const apri = c => bottoni().find(b => b.textContent.trim() === c).click();
+    const scelte = () => [...document.querySelectorAll('#elenco-pezzi .pezzo-scelta')];
+    const campo = nome => [...document.querySelectorAll('.riga-pezzo')].find(x => x.textContent.includes(nome))?.querySelector('input');
+    const scrivi = (nome, v) => { campo(nome).value = v; campo(nome).dispatchEvent(new Event('input')); };
+    r.chiuse = scelte().length === 0;
+    apri('Irrigatori');
+    r.molti = scelte().length === 40 && /Altri 5/.test(document.getElementById('elenco-pezzi').textContent);
+    const cerca = document.getElementById('f-cerca-pezzi');
+    cerca.value = 'u-44'; cerca.dispatchEvent(new Event('input'));
+    r.cerca = scelte().length === 1 && document.getElementById('f-cerca-pezzi') === cerca;
+    apri('Raccorderia');
+    scelte()[0].click();
+    r.fuoco = document.activeElement === campo('Giunto 25');
+    scrivi('Giunto 25', '4');
+    // Toccato di nuovo non si raddoppia.
+    scelte()[0].click();
+    r.unoSolo = pendingOperazioni.filter(o => o.Codice === 'GN-1').length === 1 && campo('Giunto 25').value === '4';
+    apri('Tubi'); scelte()[0].click(); scrivi('Tubo PE 25', '12,4');
+    apri('Pozzetto'); scelte()[0].click();
+    const quante = DB.visite.length;
+    await saveVisita();
+    r.fermato = DB.visite.length === quante;
+    scrivi('Elettrovalvola', '2');
+    // Dalla ricerca in cima, anche con un apostrofo nel nome: si passa al settore.
+    cercaOperazioni('nastro');
+    document.getElementById('f-op-cerca').value = 'nastro';
+    document.querySelector('#operazioni-check .pezzo-scelta').click();
+    r.dallaRicerca = settoreAperto === 'irrigazione' && document.getElementById('f-op-cerca').value === '' &&
+      document.activeElement === campo('Nastro');
+    scrivi('Nastro', '1');
+    await scaricaListino();
+    pagatoSulPosto(true);
+    // 30 + 15 + 4×1,95 + 12,4×1,17 + 2×36,40 = 140,11; il nastro non ha prezzo, e si dice.
+    r.cifra = contoSulPosto(rapportinoInCorso(), DB.listino, DB.pezzi.pezzi);
+    r.aSchermo = document.getElementById('sul-posto-totale').textContent.replace(/\s+/g, ' ');
+    pagatoSulPosto(false);
+    await saveVisita();
+    const v = DB.visite[DB.visite.length - 1];
+    const ops = DB.operazioni.filter(o => o.VisitaID === v.VisitaID);
+    const doc = leggiRapportino(JSON.stringify(costruisciRapportino({ visita: v, cliente: DB.clienti[0], operazioni: ops, tipi: DB.tipiOperazione, voci: DB.voci })));
+    r.righe = doc.righe.filter(x => x.pezzo).map(x => [x.codice, x.voce, x.quantita, x.unita, x.prezzo].join('|')).join(';');
+    r.operazioni = doc.operazioni.filter(o => o.pezzo).length;
+    r.storico = etichetteOperazioni(ops);
+    openModificaVisita(v.VisitaID);
+    r.riaperta = settoreAperto === 'irrigazione' && campo('Tubo PE 25')?.value === '12,4';
+    closeDrawer('overlay-visita');
+    DB.visite = DB.visite.filter(x => x !== v);
+    DB.operazioni = DB.operazioni.filter(o => o.VisitaID !== v.VisitaID);
+    window.__doc = doc;
+    return r;
+  });
+  rispostaPezzi = '<html>errore</html>';
+  const pezziDopo = await page.evaluate(async () => {
+    const r = { resta: await scaricaPezzi() === false && DB.pezzi.pezzi.length === 50 };
+    DB.pezzi = null; DB.listino = null;
+    DB.impostazioni = window.__impPrima;
+    await salvaDB({ conta: false });
+    renderAll();
+    return r;
+  });
+  const rapportinoColPezzo = await page.evaluate(() => window.__doc);
+  await ctx.unroute(CONSEGNA + '?documento=listino*');
+  ok('senza pezzi il settore Irrigazione dice perché: la chiave, o lo script da ridistribuire',
+    pezziPrima.senzaChiave && pezziPrima.diceChiave && pezziPrima.diceScript && pezziPrima.altroveNo, JSON.stringify(pezziPrima));
+  ok('i pezzi si scaricano con la chiave e restano; uno scaricamento fallito non li cancella',
+    pezziTel.scaricati && pezziDopo.resta, JSON.stringify(pezziTel));
+  ok('si scelgono per categoria, nell\'ordine dell\'ufficio, Misti compreso, e in fondo i senza categoria',
+    pezziTel.categorie === 'Irrigatori,Tubi,Raccorderia,Pozzetto,Misti,Senza categoria' && pezziTel.chiuse, pezziTel.categorie);
+  ok('un elenco lungo si accorcia e si cerca, senza perdere la casella', pezziTel.molti && pezziTel.cerca, JSON.stringify(pezziTel));
+  ok('toccato un pezzo si scrive subito quanti, e toccato due volte non si raddoppia',
+    pezziTel.fuoco && pezziTel.unoSolo, JSON.stringify(pezziTel));
+  ok('un pezzo senza quantità ferma il salvataggio: non arriverebbe nel conto', pezziTel.fermato, JSON.stringify(pezziTel));
+  ok('la ricerca in cima trova anche i pezzi, e porta al settore', pezziTel.dallaRicerca, JSON.stringify(pezziTel));
+  ok('pagato sul posto conta i pezzi al prezzo ricaricato, e nomina quello senza',
+    pezziTel.cifra.totale === 140.11 && pezziTel.cifra.mancano.join() === 'Nastro dell\'idraulico' &&
+    pezziTel.aSchermo.includes('140,11'), JSON.stringify(pezziTel));
+  ok('nel rapportino il pezzo viaggia col codice e senza prezzo',
+    pezziTel.righe === 'GN-1|Giunto 25|4|n|;PE25|Tubo PE 25|12.4|m|;|Elettrovalvola 1"|2|n|;NV|Nastro dell\'idraulico|1|n|' &&
+    pezziTel.operazioni === 4, pezziTel.righe);
+  ok('nello storico i pezzi sono un\'etichetta sola, e riaprendo si ritrovano',
+    pezziTel.storico.includes('4 pezzi') && pezziTel.storico.includes('12,4 m') && pezziTel.riaperta, JSON.stringify(pezziTel));
 
   // ── backup ──
   const backup = await page.evaluate(() =>
@@ -7521,7 +7647,7 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
   // fornitore. Un pezzo con una categoria va anche nel catalogo, e il catalogo si
   // rilegge e si cambia riga per riga: quello che il tool ci ha scritto nel
   // frattempo resta.
-  const catUff = await pagU.evaluate(async () => {
+  const catUff = await pagU.evaluate(async rapportino => {
     const r = {};
     const conferma = window.confirm, avvisaPrima = window.avvisa;
     let avviso = '';
@@ -7613,6 +7739,40 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     vaiA('listino');
     r.riletto = riga('PE25').categoria === 'Tubi' && riga('GN-1').costo === 1.5 && riga('I-25').daCompletare &&
       riga('Pozzetto').regola === 'per settore' && riga('U2X') && riga('U2X').ugello;
+    // I pezzi per il telefono: quelli del catalogo, col prezzo già ricaricato (50%) e
+    // senza quello d'acquisto; uguali non si riscrivono.
+    const perTel = await leggiTesto(CARTELLA, FILE_PEZZI);
+    const pz = leggiPezzi(perTel).pezzi, z = k => pz.find(x => (x.codice || x.nome) === k);
+    r.perTelefono = z('GN-1').prezzo === 2.25 && z('GN-1').categoria === 'Raccorderia' && z('PE25').prezzo === 1.5 && z('PE25').unita === 'm' &&
+      z('RT-1').prezzo === '' && z('MP2000-90').categoria === 'Irrigatori' && z('MP2000-90').prezzo === 9.15 && z('I-25') && !z('HU-9') &&
+      !/costo|ricarico/.test(perTel);
+    await ricarica();
+    r.nonRiscritto = (await leggiTesto(CARTELLA, FILE_PEZZI)) === perTel;
+    // Il conto di un rapportino coi pezzi: per codice, e per nome solo chi il codice non ce l'ha.
+    modificaRicaricoIrrigazione('30');
+    modificaArticoloIrrigazione(indice('RT-1'), 'costo', '2');
+    const docP = { ...rapportino, righe: rapportino.righe.concat({ chiave: 'x9', voceID: '', voce: 'Giunto 25', quantita: 1, unita: 'n', prezzo: null, pezzo: true, codice: 'ALTRO' }) };
+    const conto = costruisciConteggio(docP, null);
+    const c = k => conto.find(x => x.pezzo && x.codice === k);
+    r.conto = c('GN-1').prezzo === 1.95 && c('GN-1').quantita === 4 && !c('GN-1').manuale && c('PE25').prezzo === 1.3 && c('PE25').unita === 'm' &&
+      c('NV').prezzo === '' && c('ALTRO').prezzo === '' && c('GN-1').voce === 'Giunto 25' && voceConProdotto(c('GN-1')) === 'Giunto 25 — GN-1';
+    // Un prezzo deciso in ufficio resta anche se il rapportino torna corretto.
+    c('GN-1').prezzo = 3; c('GN-1').manuale = true;
+    r.contoManuale = costruisciConteggio(docP, conto).find(x => x.codice === 'GN-1').prezzo === 3;
+    // Senza ricarico niente prezzo: sarebbe quello d'acquisto. Lo zero scritto sì.
+    disegnaListino();
+    modificaRicaricoIrrigazione('');
+    r.senzaRicarico = costruisciConteggio(docP, null).find(x => x.codice === 'GN-1').prezzo === '' &&
+      document.getElementById('senza-ricarico').style.display === 'block';
+    modificaRicaricoIrrigazione('0');
+    r.ricaricoZero = costruisciConteggio(docP, null).find(x => x.codice === 'GN-1').prezzo === 1.5 &&
+      document.getElementById('senza-ricarico').style.display === 'none';
+    // Con modifiche da salvare l'elenco del telefono aspetta il Salva.
+    await ricarica();
+    r.aspetta = (await leggiTesto(CARTELLA, FILE_PEZZI)) === perTel;
+    modificaRicaricoIrrigazione('50');
+    modificaArticoloIrrigazione(indice('RT-1'), 'costo', '');
+    await salvaListinoIrrigazione();
     // Le categorie filtrano senza ridisegnare, e la ricerca vale insieme.
     filtraCategoriaIrrigazione('Tubi');
     const visibili = () => [...document.querySelectorAll('#articoli-irrigazione tr[data-riga]')].filter(x => x.style.display !== 'none')
@@ -7639,6 +7799,7 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     await ricarica();
     modificaArticoloIrrigazione(indice('PE25'), 'categoria', 'Raccorderia');
     avviso = '';
+    r.pezziProtetti = leggiPezzi(await leggiTesto(CARTELLA, FILE_PEZZI)).pezzi.length > 3;
     r.rotto = !(await salvaListinoIrrigazione()) && /non si legge/.test(avviso) &&
       (await leggiTesto(CARTELLA, FILE)) === '{"tipo":"catalogo-irr' && IRRIGAZIONE_DA_SALVARE;
     // Senza catalogo nella cartella, si dice di aprire il tool una volta.
@@ -7653,7 +7814,7 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     window.confirm = conferma; window.avvisa = avvisaPrima;
     vaiA('preventivi');
     return r;
-  });
+  }, rapportinoColPezzo);
   ok('nel listino dell\'irrigazione ci sono i pezzi del catalogo del tool: nome e regola da lì, gli ugelli col codice fra gli Irrigatori',
     catUff.unita, JSON.stringify(catUff));
   ok('accanto al prezzo d\'acquisto c\'è quello per il cliente, col ricarico unico, che segue mentre si scrive',
@@ -7665,6 +7826,13 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     catUff.salvato && catUff.catalogo, JSON.stringify(catUff));
   ok('nel listino restano i prezzi, non i pezzi del catalogo senza prezzo', catUff.listino, JSON.stringify(catUff));
   ok('riletta la cartella, categorie e prezzi tornano', catUff.riletto, JSON.stringify(catUff));
+  ok('al telefono vanno i pezzi del catalogo col prezzo già ricaricato, mai quello d\'acquisto, e uguali non si riscrivono',
+    catUff.perTelefono && catUff.nonRiscritto && catUff.aspetta, JSON.stringify(catUff));
+  ok('un catalogo che non si legge non svuota i pezzi del telefono', catUff.pezziProtetti, JSON.stringify(catUff));
+  ok('un pezzo segnato dal telefono arriva nel conto già ricaricato, trovato per codice, col codice solo in ufficio',
+    catUff.conto && catUff.contoManuale, JSON.stringify(catUff));
+  ok('senza ricarico il conto non prende il prezzo d\'acquisto, e il listino lo dice; uno zero scritto vale',
+    catUff.senzaRicarico && catUff.ricaricoZero, JSON.stringify(catUff));
   ok('le categorie filtrano la tabella, insieme alla ricerca', catUff.filtro && catUff.cerca, JSON.stringify(catUff));
   ok('tolta la categoria, il pezzo esce dal catalogo e resta in listino col suo prezzo', catUff.tolta, JSON.stringify(catUff));
   ok('un articolo che col catalogo non c\'entra, corretto, non riscrive il catalogo', catUff.nonRiscrive, JSON.stringify(catUff));
@@ -7689,6 +7857,7 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     const m = k => materialiCatalogo.find(x => x.codice === k) || {};
     r.categorie = m('PE25').categoria === 'Tubi' && m('XC-4').categoria === 'Pozzetto' && m('PGV-101').per === 'settore' &&
       document.getElementById('matText').value.split('\n')[0] === 'Codice;Descrizione;Unità;Per;Ogni;Quanti;Categoria';
+    r.elencoCategorie = CATEGORIE.join();
     r.chiede = dlg.open && document.getElementById('dlgCosa').textContent.includes('Irrigatore I-25') &&
       document.getElementById('dlgCosa').textContent.includes('I-25');
     // Senza portata non si aggiunge, e lo dice.
@@ -7749,6 +7918,10 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     return r;
   }, await pagU.evaluate(() => window.__catalogoUfficio));
   ok('il tool legge le categorie scritte dall\'ufficio, nella settima colonna', dalTool.categorie, JSON.stringify(dalTool));
+  // Il tool non carica rapportino.js e ha una copia sua dell'elenco: se divergono, una
+  // categoria aggiunta di qua di là non si sceglie.
+  ok('le categorie sono le stesse nel tool, nell\'ufficio e sul telefono, Misti compreso',
+    dalTool.elencoCategorie === await pagU.evaluate(() => CATEGORIE_IRRIGAZIONE.join()) && dalTool.elencoCategorie.includes('Misti'), dalTool.elencoCategorie);
   ok('un irrigatore da completare si chiede all\'apertura, e senza portata non entra',
     dalTool.chiede && dalTool.servePortata, JSON.stringify(dalTool));
   ok('completato, è un ugello del catalogo comune e non si chiede più', dalTool.ugello, JSON.stringify(dalTool));
@@ -8258,7 +8431,8 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     const provaScript = proprieta => {
       const file = { 'agenda.json': '{"tipo":"agenda"}', 'sopralluoghi.json': '{"tipo":"sopralluoghi","telefono":"333"}',
         'clienti.json': '{"tipo":"anagrafica-ufficio","clienti":[{"telefono":"0461 777"}]}',
-        'listino.json': '{"tipo":"listino","voci":[{"voceID":"manodopera","prezzo":30}]}' };
+        'listino.json': '{"tipo":"listino","voci":[{"voceID":"manodopera","prezzo":30}]}',
+        'pezzi-irrigazione.json': '{"tipo":"pezzi-irrigazione","pezzi":[{"codice":"GN-1","prezzo":1.95}]}' };
       const cartella = {
         getFoldersByName: () => ({ hasNext: () => true, next: () => cartella }),
         getFilesByName: n => {
@@ -8307,8 +8481,8 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
       settoriMandati.risposta.status === 'ok' && settoriMandati.scritti.length === 1 &&
       settoriMandati.scritti[0].dove === 'GiardinoApp/settori-dal-telefono.json' &&
       settoriMandati.cestinati.includes('GiardinoApp/settori-dal-telefono.json'), JSON.stringify(settoriMandati));
-    ok('e lo dice nella risposta di controllo, versione 10',
-      JSON.parse(conChiave({})).accetta.includes('settori') && JSON.parse(conChiave({})).versione === 10);
+    ok('e lo dice nella risposta di controllo, versione 11',
+      JSON.parse(conChiave({})).accetta.includes('settori') && JSON.parse(conChiave({})).versione === 11);
     ok('un tipo sconosciuto resta respinto',
       provaPost({ tipo: 'lavagna', id: 'x' }).risposta.status === 'error');
     ok('lo script senza chiave impostata non consegna i sopralluoghi a nessuno',
@@ -8335,6 +8509,10 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
       !conChiave({ documento: 'listino', chiave: 'altra' }).includes('"prezzo"') &&
       conChiave({ documento: 'listino', chiave: 'segreta' }).includes('"prezzo"') &&
       JSON.parse(conChiave({})).versione >= 9);
+    ok('e così i pezzi dell\'irrigazione, dalla versione 11',
+      !senzaChiaveSulloScript({ documento: 'pezzi', chiave: '' }).includes('GN-1') &&
+      !conChiave({ documento: 'pezzi', chiave: 'altra' }).includes('GN-1') &&
+      conChiave({ documento: 'pezzi', chiave: 'segreta' }).includes('GN-1'));
     ok('l\'agenda resta leggibile senza chiave, come prima',
       senzaChiaveSulloScript({ documento: 'agenda' }).includes('"tipo":"agenda"'));
     // Il nome del file non si prende mai da chi chiama.

@@ -543,6 +543,21 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
 .settore-corpo { padding-left: 14px; border-left: 2px solid var(--velo); margin: 0 0 6px 6px; }
 .riga-settore input[aria-label="quanti"] { width: 64px; flex: none; text-align: right; }
 .riga-settore select { flex: none; width: 76px; }
+/* I pezzi del catalogo dell'irrigazione: la categoria, poi il pezzo. */
+.pezzo-nome { flex: 1; min-width: 0; font-size: 0.86rem; overflow-wrap: anywhere; }
+.pezzo-nome small { display: block; font-size: 0.72rem; color: var(--text-light); }
+.riga-pezzo { padding: 10px 0 0; }
+.riga-pezzo .unita { min-width: 28px; }
+#scelta-pezzi { padding: 14px 0 10px; }
+#elenco-pezzi { padding-top: 6px; }
+.categorie-pezzi { display: flex; flex-wrap: wrap; gap: 8px; }
+.categorie-pezzi button { border: 1px solid var(--velo); background: var(--white); color: var(--inchiostro-tenue);
+  border-radius: 999px; padding: 9px 14px; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.categorie-pezzi button[aria-pressed=true] { background: var(--inchiostro-tenue); border-color: var(--inchiostro-tenue); color: var(--white); }
+#f-cerca-pezzi { margin: 10px 0 2px; }
+.pezzo-scelta { display: flex; align-items: center; gap: 10px; padding: 11px 2px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.pezzo-scelta .piu { color: var(--inchiostro-tenue); font-weight: 600; }
+.pezzo-scelta.gia .piu { font-size: 0.78rem; }
 .op-libera {
   display: flex; align-items: center; gap: 10px;
   padding: 11px 2px; border-bottom: 1px solid var(--border);
@@ -782,7 +797,7 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
     <div id="page-prossimi" class="page">
       <div class="section-title">In programma <span id="agenda-quando" class="agenda-quando"></span></div>
       <div id="agenda-list"></div>
-      <button class="btn btn-secondary" style="margin:0 14px; width:calc(100% - 28px)" onclick="scaricaAgenda({ avvisa: true }); scaricaSopralluoghi(); scaricaAnagrafica(); scaricaListino()">🔄 Aggiorna dall'ufficio</button>
+      <button class="btn btn-secondary" style="margin:0 14px; width:calc(100% - 28px)" onclick="scaricaAgenda({ avvisa: true }); scaricaSopralluoghi(); scaricaAnagrafica(); scaricaListino(); scaricaPezzi()">🔄 Aggiorna dall'ufficio</button>
 
       <div class="section-title">Prenota un appuntamento</div>
       <div class="card" style="padding:14px">
@@ -850,7 +865,7 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
           <input type="text" class="form-control" id="f-imp-chiave" autocapitalize="off" autocomplete="off"
                  spellcheck="false" oninput="salvaImpostazione('ChiaveLettura', this.value.trim())">
           <div class="dati-nota" style="margin:4px 0 0">La stessa scritta nello script, in
-            CHIAVE_LETTURA. Serve ai sopralluoghi, all'anagrafica e al listino dell'ufficio (il totale di chi paga sul posto): senza, i
+            CHIAVE_LETTURA. Serve ai sopralluoghi, all'anagrafica, al listino dell'ufficio (il totale di chi paga sul posto) e ai pezzi dell'irrigazione: senza, i
             sopralluoghi arrivano col solo nome e i clienti restano quelli del telefono — via,
             telefono e mail non escono dallo script a chi ha solo l'indirizzo.</div>
         </div>
@@ -1540,6 +1555,10 @@ function normalizzaDB(grezzo) {
   // una copia: si riscrive intera a ogni scaricamento e non si modifica qui.
   // Assente vuol dire «non ancora scaricato», e non alza VERSIONE_DATI.
   pulito.listino = grezzo?.listino && grezzo.listino.tipo === 'listino' ? grezzo.listino : null;
+  // I pezzi dell'irrigazione, scritti dall'ufficio dal catalogo del tool: una copia
+  // come il listino, per sceglierli in giardino anche senza campo. Assente vuol dire
+  // «non ancora scaricati», e non alza VERSIONE_DATI.
+  pulito.pezzi = grezzo?.pezzi && grezzo.pezzi.tipo === 'pezzi-irrigazione' && Array.isArray(grezzo.pezzi.pezzi) ? grezzo.pezzi : null;
   pulito.defaultAggiunti = Array.isArray(grezzo?.defaultAggiunti) ? grezzo.defaultAggiunti : [];
   return pulito;
 }
@@ -1710,6 +1729,7 @@ async function init() {
   scaricaSopralluoghi();
   scaricaAnagrafica();
   scaricaListino();
+  scaricaPezzi();
   chiediPersistenza();
   registraServiceWorker();
   armaIndietro();
@@ -1921,7 +1941,8 @@ function renderClientiPage() {
 function etichetteOperazioni(ops) {
   if (!ops.length) return '';
   const piante = ops.filter(o => o.TipoID === 'piantumazione');
-  const altre = ops.filter(o => o.TipoID !== 'piantumazione');
+  const pezzi = ops.filter(o => o.Pezzo);
+  const altre = ops.filter(o => o.TipoID !== 'piantumazione' && !o.Pezzo);
   const etichetta = o => `<span class="op-tag ${isSi(o.Flag_prato)?'prato':''} ${isSi(o.Flag_siepe)?'siepe':''}">${perValore(o.Tipo_operazione)}${o.Descrizione?' – '+perValore(o.Descrizione):''}</span>`;
   let html = altre.map(etichetta).join('');
   if (piante.length) {
@@ -1930,6 +1951,13 @@ function etichetteOperazioni(ops) {
       `${quante ? ' · ' + formattaQuantita(quante) + (quante === 1 ? ' pianta' : ' piante') : ''} ▾</summary>` +
       `<div class="op-piante-elenco">${piante.map(o =>
         `<div>${o.Quantita ? perValore(formattaQuantita(o.Quantita)) + ' × ' : ''}${perValore(o.Descrizione || 'pianta senza nome')}</div>`).join('')}</div></details>`;
+  }
+  // I pezzi di un impianto come le piante: venti raccordi erano venti etichette.
+  if (pezzi.length) {
+    html += `<details class="op-piante"><summary class="op-tag">${perValore(pezzi[0].SettoreNome || 'Irrigazione')} · ` +
+      `${pezzi.length} ${pezzi.length === 1 ? 'pezzo' : 'pezzi'} ▾</summary>` +
+      `<div class="op-piante-elenco">${pezzi.map(o =>
+        `<div>${perValore(formattaQuantita(o.Quantita))} ${perValore(o.Unita)} · ${perValore(o.Tipo_operazione)}</div>`).join('')}</div></details>`;
   }
   return `<div class="visit-ops">${html}</div>`;
 }
@@ -2599,6 +2627,7 @@ const perCercare = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
 function apriSettore(id) {
   settoreAperto = settoreAperto === id ? '' : id;
   renderOperazioni();
+  if (settoreAperto && document.getElementById('scelta-pezzi') && Date.now() - pezziScaricatiA > 300000) scaricaPezzi();
 }
 
 // Si ridisegna l'elenco, non la casella di ricerca: la casella sta fuori, e
@@ -2638,6 +2667,13 @@ function bloccoSettore(s, ordine) {
 function righeLibereSettore(s) {
   const righe = righeLibereDelSettore(s.SettoreID).map(o => {
     const i = pendingOperazioni.indexOf(o);
+    // Un pezzo del catalogo ha già nome e unità: resta da scrivere quanti.
+    if (o.Pezzo) return `<div class="op-dett riga-settore riga-pezzo" data-op="${perValore(o.OperazioneID)}">
+      <span class="pezzo-nome">${perValore(o.Tipo_operazione)}${o.Codice ? `<small>${perValore(o.Codice)}</small>` : ''}</span>
+      <input type="text" inputmode="decimal" placeholder="0" value="${perValore(formattaQuantita(o.Quantita))}" oninput="modificaOperazione(${i}, 'Quantita', this.value.replace(',', '.'))" aria-label="quanti">
+      <span class="unita">${perValore(o.Unita)}</span>
+      <button type="button" class="via" onclick="togliOperazione(${i})" title="Togli">✕</button>
+    </div>`;
     return `<div class="op-dett riga-settore">
       <input type="text" placeholder="Cosa" value="${perValore(o.Tipo_operazione)}" oninput="modificaOperazione(${i}, 'Tipo_operazione', this.value)" aria-label="cosa">
       <input type="text" inputmode="decimal" placeholder="0" value="${perValore(o.Quantita)}" oninput="modificaOperazione(${i}, 'Quantita', this.value)" aria-label="quanti">
@@ -2647,7 +2683,142 @@ function righeLibereSettore(s) {
       <button type="button" class="via" onclick="togliOperazione(${i})" title="Togli">✕</button>
     </div>`;
   }).join('');
-  return righe + `<div class="op-dett"><button type="button" class="btn btn-secondary btn-sm" onclick="aggiungiRigaSettore('${perOnclick(s.SettoreID)}')">+ Una riga</button></div>`;
+  return righe + (haPezzi(s) ? `<div id="scelta-pezzi">${sceltaPezzi()}</div>` : '') +
+    `<div class="op-dett"><button type="button" class="btn btn-secondary btn-sm" onclick="aggiungiRigaSettore('${perOnclick(s.SettoreID)}')">+ Una riga</button></div>`;
+}
+
+// ── I PEZZI DELL'IRRIGAZIONE ──
+// Il settore Irrigazione aveva solo righe scritte a mano: «giunto 25» in ufficio era
+// da cercare sul listino del fornitore, indovinando quale. Adesso si sceglie dal
+// catalogo — la categoria, poi il pezzo, poi quanti — e il pezzo viaggia col suo
+// codice: il conto trova il prezzo da sé, già ricaricato. L'elenco lo scrive
+// l'ufficio e qui se ne tiene una copia (`DB.pezzi`), perché in giardino il campo
+// spesso non c'è. La riga a mano resta, per quello che nel catalogo non c'è.
+let categoriaPezzi = '';
+let ricercaPezzi = '';
+let pezziInCorso = false;
+let pezziScaricatiA = 0;
+let pezziErrore = '';
+const SENZA_CATEGORIA = 'Senza categoria';
+const PEZZI_A_VISTA = 40;   // oltre, si scrive per cercare: un listino intero non si scorre col pollice
+
+const haPezzi = s => !!s && isSi(s.Libero) && (s.SettoreID === 'irrigazione' || perCercare(s.Nome).includes('irrigaz'));
+const chiavePezzo = p => (p.codice ? 'c:' + p.codice : 'd:' + p.nome).toLowerCase().trim();
+const pezzoScelto = p => pendingOperazioni.find(o => o.Pezzo &&
+  chiavePezzo({ codice: o.Codice, nome: o.Tipo_operazione }) === chiavePezzo(p));
+
+// Nell'ordine dell'ufficio, e solo quelle che hanno qualcosa dentro.
+function categoriePezzi() {
+  const ci = new Set((DB.pezzi?.pezzi || []).map(p => p.categoria || SENZA_CATEGORIA));
+  const altre = [...ci].filter(c => !CATEGORIE_IRRIGAZIONE.includes(c) && c !== SENZA_CATEGORIA).sort();
+  return CATEGORIE_IRRIGAZIONE.concat(altre, SENZA_CATEGORIA).filter(c => ci.has(c));
+}
+
+function rigaPezzo(p, dove) {
+  const gia = pezzoScelto(p);
+  return `<div class="pezzo-scelta${gia ? ' gia' : ''}" onclick="scegliPezzo('${perOnclick(chiavePezzo(p))}')">
+      <span class="pezzo-nome">${perValore(p.nome)}${p.codice || dove ? `<small>${perValore([p.codice, dove].filter(Boolean).join(' · '))}</small>` : ''}</span>
+      <span class="piu">${gia ? '✓ messo' : '＋'}</span>
+    </div>`;
+}
+
+function elencoPezzi() {
+  const q = perCercare(ricercaPezzi);
+  const tutti = (DB.pezzi?.pezzi || []).filter(p => (p.categoria || SENZA_CATEGORIA) === categoriaPezzi &&
+    (!q || perCercare(p.nome + ' ' + p.codice).includes(q)))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'it', { numeric: true }));
+  if (!tutti.length) return '<div class="dati-nota">Nessun pezzo con quel nome o codice. Scrivilo con «+ Una riga».</div>';
+  return tutti.slice(0, PEZZI_A_VISTA).map(p => rigaPezzo(p)).join('') +
+    (tutti.length > PEZZI_A_VISTA ? `<div class="dati-nota">Altri ${tutti.length - PEZZI_A_VISTA}: scrivi parte del nome o del codice.</div>` : '');
+}
+
+function sceltaPezzi() {
+  const categorie = categoriePezzi();
+  if (!categorie.length) {
+    // Dire perché: un settore con la sola riga a mano sembrerebbe quello di prima.
+    const perche = DB.pezzi ? 'il catalogo dell\'ufficio è vuoto'
+      : !indirizzoListino('pezzi') ? 'servono l\'indirizzo dello script e la chiave di lettura, in Impostazioni'
+      : /non leggibile/.test(pezziErrore) ? 'lo script va ridistribuito (versione 11)'
+      : pezziErrore || 'non sono ancora arrivati dall\'ufficio';
+    return `<div class="dati-nota">I pezzi del catalogo non ci sono: ${perValore(perche)}. Intanto scrivili a mano.</div>`;
+  }
+  if (!categorie.includes(categoriaPezzi)) categoriaPezzi = '';
+  const quanti = DB.pezzi.pezzi.filter(p => (p.categoria || SENZA_CATEGORIA) === categoriaPezzi).length;
+  return `<div class="categorie-pezzi">${categorie.map(c => `<button type="button" aria-pressed="${c === categoriaPezzi}"
+      onclick="apriCategoriaPezzi('${perOnclick(c)}')">${perValore(c)}</button>`).join('')}</div>` +
+    (categoriaPezzi
+      ? (quanti > 8 ? `<input type="text" class="form-control" id="f-cerca-pezzi" placeholder="Cerca per nome o codice"
+          value="${perValore(ricercaPezzi)}" oninput="cercaPezzi(this.value)">` : '') + `<div id="elenco-pezzi">${elencoPezzi()}</div>`
+      : '');
+}
+
+// Si ridisegna solo la scelta: sopra ci sono le quantità, e qualcuno può starci scrivendo.
+function renderSceltaPezzi() {
+  const el = document.getElementById('scelta-pezzi');
+  if (el) el.innerHTML = sceltaPezzi();
+}
+
+function apriCategoriaPezzi(c) {
+  categoriaPezzi = categoriaPezzi === c ? '' : c;
+  ricercaPezzi = '';
+  renderSceltaPezzi();
+}
+
+function cercaPezzi(testo) {
+  ricercaPezzi = testo;
+  const el = document.getElementById('elenco-pezzi');
+  if (el) el.innerHTML = elencoPezzi();
+}
+
+// Toccato, il pezzo entra fra le righe e il campo «quanti» è pronto. Uno già messo
+// non si raddoppia: si torna alla sua quantità.
+function scegliPezzo(chiave) {
+  const p = (DB.pezzi?.pezzi || []).find(x => chiavePezzo(x) === chiave);
+  const s = settoriVisita().find(haPezzi);
+  if (!p || !s) return;
+  let op = pezzoScelto(p);
+  if (!op) {
+    op = { OperazioneID: generateID(), TipoID: '', Settore: s.SettoreID, SettoreNome: s.Nome,
+      Tipo_operazione: p.nome, Descrizione: '', Pezzo: 'Sì', Codice: p.codice,
+      Flag_prato: '', Flag_siepe: '', ConcimeID: '', SementeID: '', FitofarmacaID: '',
+      Quantita: '', Unita: p.unita };
+    pendingOperazioni.push(op);
+  }
+  // Scelto dalla ricerca in cima: si passa al settore, dove c'è il campo da riempire.
+  if (ricercaOperazioni) {
+    ricercaOperazioni = '';
+    document.getElementById('f-op-cerca').value = '';
+  }
+  settoreAperto = s.SettoreID;
+  renderOperazioni();
+  aggiornaConto();
+  document.querySelector(`#operazioni-check .riga-pezzo[data-op="${op.OperazioneID}"] input`)?.focus();
+}
+
+async function scaricaPezzi() {
+  if (pezziInCorso) return false;
+  const url = indirizzoListino('pezzi');
+  if (!url || !navigator.onLine) return false;
+  pezziInCorso = true;
+  pezziScaricatiA = Date.now();
+  try {
+    const r = await fetch(url, { cache: 'no-store' });
+    DB.pezzi = leggiPezzi(await r.text());
+    pezziErrore = '';
+    if (!await salvaDB({ conta: false })) return false;
+    aggiornaTotaleSulPosto();
+    return true;
+  } catch (e) {
+    // Come l'agenda: quelli scaricati prima restano. Se non ce n'è, il perché si
+    // legge nel settore, dove li si cerca.
+    pezziErrore = String(e.message || e);
+    return false;
+  } finally {
+    pezziInCorso = false;
+    // Chi sta scegliendo non deve vedersi cambiare l'elenco sotto le dita: si
+    // ridisegna solo se non c'era ancora niente da scegliere.
+    if (!document.querySelector('#scelta-pezzi .categorie-pezzi')) renderSceltaPezzi();
+  }
 }
 
 function aggiungiRigaSettore(settoreID) {
@@ -2676,8 +2847,12 @@ function renderOperazioni() {
     const settori = settoriVisita();
     const trovati = ordine.filter(t => perCercare(t.Nome).includes(q)).flatMap(t =>
       settori.filter(s => tipiDelSettore(s).some(x => x.TipoID === t.TipoID)).map(s => ({ t, s })));
-    el.innerHTML = trovati.length
-      ? trovati.map(({ t, s }) => rigaOperazione(t, s.SettoreID, s.Nome)).join('')
+    // E fra i pezzi dell'irrigazione: chi cerca «giunto» lo cerca qui.
+    const conPezzi = settori.find(haPezzi);
+    const pezzi = conPezzi ? (DB.pezzi?.pezzi || []).filter(p => perCercare(p.nome + ' ' + p.codice).includes(q)).slice(0, 12) : [];
+    el.innerHTML = trovati.length || pezzi.length
+      ? trovati.map(({ t, s }) => rigaOperazione(t, s.SettoreID, s.Nome)).join('') +
+        pezzi.map(p => rigaPezzo(p, conPezzi.Nome)).join('')
       : `<div class="dati-nota">Nessuna lavorazione con «${perValore(ricercaOperazioni.trim())}». Se capita una volta sola, scrivila qui sotto.</div>`;
   } else {
     el.innerHTML = settoriVisita().map(s => bloccoSettore(s, ordine)).join('');
@@ -2805,6 +2980,7 @@ function openNuovaVisita() {
   pendingFasce = [fasciaProposta('')];
   editVisitaID = null;
   settoreAperto = '';
+  categoriaPezzi = ricercaPezzi = '';
   ricercaOperazioni = '';
   oreEreditate = '';
   document.getElementById('drawer-visita-titolo').textContent = 'Nuova Visita';
@@ -2832,6 +3008,7 @@ function openModificaVisita(vid) {
   pendingOperazioni = DB.operazioni.filter(o => o.VisitaID == vid).map(o => ({ ...o }));
   ricercaOperazioni = '';
   document.getElementById('f-op-cerca').value = '';
+  categoriaPezzi = ricercaPezzi = '';
   settoreAperto = settoreDaAprire();
   pendingFasce = (v.Fasce || []).map(f => ({ ...f, proposta: false }));
   oreEreditate = pendingFasce.length ? '' : (v.Ore_Visita || '');
@@ -2978,6 +3155,13 @@ async function saveVisita({ invia = false } = {}) {
     !String(o.Tipo_operazione || '').trim() && !String(o.Quantita || '').trim()));
   if (pendingOperazioni.some(o => o.Settore && !o.TipoID && !String(o.Tipo_operazione || '').trim())) {
     showToast('⚠️ Scrivi cosa hai messo nelle righe a mano, o toglile');
+    return;
+  }
+  // Un pezzo scelto e senza quantità non arriverebbe nel conto, e nessuno se ne
+  // accorgerebbe: messo in opera, e mai fatturato.
+  const senzaQuanti = pendingOperazioni.find(o => o.Pezzo && !(parseFloat(String(o.Quantita || '').replace(',', '.')) > 0));
+  if (senzaQuanti) {
+    showToast('⚠️ Scrivi quanti: ' + senzaQuanti.Tipo_operazione);
     return;
   }
   // Quella casella accetta la virgola, il rapportino legge il punto: «2,5» deve
@@ -3287,11 +3471,13 @@ let listinoScaricatoA = 0;
 
 const euro = n => (Number(n) || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 
-function indirizzoListino() {
+// Lo stesso indirizzo per il listino e per i pezzi dell'irrigazione: escono tutti e
+// due solo con la chiave.
+function indirizzoListino(documento = 'listino') {
   const url = (DB.impostazioni?.UrlRapportini || '').trim();
   const chiave = (DB.impostazioni?.ChiaveLettura || '').trim();
   if (!url || !chiave) return '';
-  return url + (url.includes('?') ? '&' : '?') + 'documento=listino&chiave=' + encodeURIComponent(chiave);
+  return url + (url.includes('?') ? '&' : '?') + 'documento=' + documento + '&chiave=' + encodeURIComponent(chiave);
 }
 
 async function scaricaListino({ avvisa = false } = {}) {
@@ -3360,7 +3546,7 @@ function aggiornaTotaleSulPosto() {
       serve la chiave di lettura in Impostazioni e un po' di rete. Intanto scrivi quanto hai incassato.</div>`;
     return;
   }
-  const { totale, mancano } = contoSulPosto(rapportinoInCorso(), DB.listino);
+  const { totale, mancano } = contoSulPosto(rapportinoInCorso(), DB.listino, DB.pezzi?.pezzi);
   const quando = DB.listino.aggiornato
     ? new Date(DB.listino.aggiornato).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : '';
   el.innerHTML = `<div class="sul-posto-cifra"><span>A listino</span><strong id="sul-posto-cifra">${euro(totale)}</strong></div>
@@ -3378,6 +3564,7 @@ function pagatoSulPosto(acceso) {
     document.getElementById('f-incassato')?.focus();
     // Un listino di stamattina basta; uno di giorni fa si prova a rinfrescarlo.
     if (Date.now() - listinoScaricatoA > 300000) scaricaListino();
+    if (Date.now() - pezziScaricatiA > 300000) scaricaPezzi();
   }
 }
 
@@ -3387,7 +3574,7 @@ function scriviIncasso(valore) {
 
 function usaTotaleSulPosto() {
   if (!incassoCorrente || !DB.listino) return;
-  const { totale } = contoSulPosto(rapportinoInCorso(), DB.listino);
+  const { totale } = contoSulPosto(rapportinoInCorso(), DB.listino, DB.pezzi?.pezzi);
   incassoCorrente.Importo = String(totale);
   const campo = document.getElementById('f-incassato');
   if (campo) campo.value = formattaQuantita(totale);
