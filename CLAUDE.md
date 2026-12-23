@@ -1368,18 +1368,20 @@ tool**. I pezzi del catalogo entrano nella tabella da soli (`unisciCatalogoIrrig
 nome, unità e regola da lì; quelli senza prezzo arrivano vuoti, da completare, e **nel listino
 non si scrivono** finché non ne hanno uno — tornano dal catalogo. Gli **ugelli ci
 sono tutti**, anche senza codice (`ugelliCatalogoIrrigazione()`), come Irrigatori, **per serie e
-modello**: colore, arco e gittata servono a chi progetta e in ufficio facevano confusione. **Il
-codice è del modello**: si scrive in Listino una volta e al Salva va su tutte le sue righe del
-catalogo (`codiceNelCatalogoUgelli()`), e nel tool una riga col codice vale per le altre
-(`codiceUgello()`). Se un modello ha codici diversi, resta diviso. Il resto si cambia nel tool:
-sono righe della distinta. Il progetto chiama l'ugello col colore, che per ordinarlo serve, e il
-prezzo si trova dai `nomi` del modello (`articoloIrrigazione()`). Si elencavano solo quelli col codice, e il
-listino sembrava avere solo i pezzi dell'ultimo preventivo. Lo stesso ugello nel catalogo ha una
-riga per ogni arco, colore e pressione, e qui è uno. **Più ugelli con lo stesso codice sono più righe**
-(`gemello`): il fornitore vende la serie con un codice solo, e tenerne uno per codice ne faceva
-sparire quasi tutti, dal listino e dal telefono. Un codice è un prezzo: scritto su uno vale per
+basta**: modello, colore, arco e gittata servono a chi progetta, e in ufficio e sul telefono
+facevano confusione. **Il codice è della serie**: si scrive in Listino una volta e al Salva va su
+tutte le sue righe del catalogo (`codiceNelCatalogoUgelli()`), e nel tool una riga col codice vale per le altre
+(`codiceUgello()`). Se una serie ha codici diversi resta divisa, una riga
+per codice col modello accanto, e chi non ha codice ha la sua: sono prezzi diversi, e non si
+indovina. Il resto si cambia nel tool:
+sono righe della distinta. Il progetto chiama l'ugello con modello e colore, che per ordinarlo servono, e il
+prezzo si trova dai `nomi` della serie (`articoloIrrigazione()`). Si elencavano solo quelli col codice, e il
+listino sembrava avere solo i pezzi dell'ultimo preventivo. **Più serie con lo stesso codice sono più righe**
+(`gemello`): tenerne una per codice faceva sparire le altre, dal listino e dal telefono. Una serie
+che si chiama come un materiale — il corpo e i suoi ugelli — porta «Ugello» davanti: sono due
+articoli. Un codice è un prezzo: scritto su uno vale per
 tutti (`stessoCodiceIrrigazione()`), e nel file del listino va una volta. Sopra la tabella c'è
-scritto quanti ugelli sono arrivati dal catalogo della cartella e di quando. Prezzato senza codice, il prezzo lo segue quando nel
+scritto quante serie sono arrivate dal catalogo della cartella e di quando. Prezzato senza codice, il prezzo lo segue quando nel
 tool il codice arriva. L'**ala gocciolante** (portata zero) non è un ugello: Tubi, a metri. Il
 tool sta in un'altra scheda, e tornando sull'ufficio si rilegge il solo catalogo
 (`rinfrescaCatalogoIrrigazione()`), non mentre si sta scrivendo nella tabella.
@@ -1412,7 +1414,7 @@ arriverebbe nel conto, e non se ne accorgerebbe nessuno. Nello storico i pezzi s
 sola, come le piante. **Il codice sul telefono non si legge**: in giardino non dice niente, viaggia e
 basta. In **Irrigatori** gli ugelli hanno una **sottocategoria** (`sotto: 'Ugelli'` nel file dei
 pezzi, senza alzare `VERSIONE_PEZZI`), che c'è solo lì: aperta li mostra tutti, senza «Ugello»
-davanti (`nomeTelefono`); due codici con lo stesso nome li distingue l'arco.
+davanti, e vanno per serie come in Listino.
 
 **L'elenco lo scrive l'ufficio**, in `pezzi-irrigazione.json` (`aggiornaPezziTelefono()`), a ogni
 rilettura della cartella e al Salva del listino, solo se è cambiato: i pezzi del catalogo col
