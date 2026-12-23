@@ -7434,6 +7434,49 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     ala.valvole && ala.corpi && ala.niente && ala.portata, JSON.stringify(ala));
   ok('i T si contano settore per settore, irrigatori meno uno, anche per una serie sola', ala.t20 && ala.t25, JSON.stringify(ala));
 
+  // Una serie con un codice solo: ogni ugello la sua riga, o non si sa quanti ordinarne.
+  // E un progetto salvato quando andavano per codice tiene quello che si era deciso.
+  const perNome = await pagI.evaluate(async () => {
+    const prima = { rows: rows.map(x => ({ ...x })), stato: statoMateriali, codici: catalog.map(x => x.codice) };
+    const r = {};
+    catalog.forEach(x => { if (x.serie === 'Hunter PS') x.codice = 'PSK'; if (x.serie === 'Hunter SRM') x.codice = 'SRMK'; });
+    const srm = catalog.find(x => x.serie === 'Hunter SRM');
+    rows = [
+      { id: 1, settore: 1, serie: 'Hunter PS', modello: '12A', arco: '180°', qta: 3 },
+      { id: 2, settore: 1, serie: 'Hunter PS', modello: '10A', arco: '180°', qta: 2 },
+      { id: 3, settore: 2, serie: 'Hunter PS', modello: '12A', arco: '90°', qta: 1 },
+      { id: 4, settore: 2, serie: 'Hunter SRM', modello: srm.modello, arco: srm.arco, qta: 4 },
+    ];
+    const conta = () => progettoPerIlPreventivo().materiali.filter(m => /^Ugello/.test(m.descrizione))
+      .map(m => [m.descrizione.replace(/^Ugello Hunter /, ''), m.codice, m.quantita].join(' ')).join();
+    statoMateriali = { mano: {}, tolti: [], aggiunti: [] };
+    renderRows();
+    r.divisi = conta().startsWith('PS 12A Verde PSK 4,PS 10A Rosso PSK 2,SRM') && conta().endsWith(' SRMK 4');
+    // Tolto uno, l'altro resta.
+    [...document.querySelectorAll('#materiali tr')].find(t => t.textContent.includes('PS 10A')).querySelector('[data-azione=togli]').click();
+    r.togliUno = conta().startsWith('PS 12A Verde PSK 4,SRM');
+    const riapri = async stato => {
+      const d = { cliente: 'Riaperto ' + Math.random(), rows, conta: {}, statoMateriali: stato };
+      const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify(d)], 'p.json'));
+      const f = document.getElementById('openFile'); f.files = dt.files; f.dispatchEvent(new Event('change'));
+      for (let i = 0; i < 100 && document.getElementById('cliente').value !== d.cliente; i++) await new Promise(ok => setTimeout(ok, 20));
+      await new Promise(ok => setTimeout(ok, 0));
+    };
+    // Il totale di due ugelli non si sa dividere; quello di uno solo resta suo.
+    await riapri({ mano: { 'c:psk': 9, 'c:srmk': 7 }, tolti: [], aggiunti: [] });
+    r.mano = conta().startsWith('PS 12A Verde PSK 4,PS 10A Rosso PSK 2,SRM') && conta().endsWith(' SRMK 7');
+    await riapri({ mano: {}, tolti: ['c:psk'], aggiunti: [] });
+    r.tolti = conta().startsWith('SRM') && conta().endsWith(' SRMK 4');
+    catalog.forEach((x, i) => { x.codice = prima.codici[i]; });
+    salvaCatalogo();
+    rows = prima.rows; statoMateriali = prima.stato;
+    renderRows();
+    return r;
+  });
+  ok('nel tool ogni ugello ha la sua riga, anche con lo stesso codice del fornitore', perNome.divisi && perNome.togliUno, JSON.stringify(perNome));
+  ok('un progetto di prima, con gli ugelli per codice, tiene i tolti e la quantità di un ugello solo',
+    perNome.mano && perNome.tolti, JSON.stringify(perNome));
+
   // ── IL CATALOGO COMUNE, NELLA CARTELLA ──
   // Con due PC in ufficio il catalogo nel browser erano due cataloghi. Adesso sta in
   // catalogo-irrigazione.json, nella cartella GiardinoApp: qui la cartella è una
@@ -7618,6 +7661,19 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     const avvisaPrima = window.avvisa;
     window.avvisa = (t) => { errore = t; };
     vaiA('preventivo');
+    // Ugelli diversi con lo stesso codice: una riga ciascuno anche qui, e di un preventivo
+    // di prima, che li aveva insieme, restano il prezzo e i tolti.
+    const serie = { id: 's', cliente: '', salvato: '', settori: [], materiali: ['A', 'B'].map((x, i) =>
+      ({ codice: 'KS', descrizione: 'Ugello Serie ' + x, unita: 'n', quantita: 3 + i, calcolo: 'dalla distinta' }))
+      .concat([{ codice: 'KU', descrizione: 'Ugello Uno', unita: 'n', quantita: 2, calcolo: '' }]) };
+    const diPrima = { componenti: [
+      { chiave: 'irr:c:ks', irrigazione: true, codice: 'KS', voce: 'Ugello Serie A', quantita: 12, quantitaMano: true, prezzo: 5, prezzoMano: true },
+      { chiave: 'irr:c:ku', irrigazione: true, codice: 'KU', voce: 'Ugello Uno', quantita: 8, quantitaMano: true, prezzo: '', prezzoMano: false }] };
+    const ug = x => x.componenti.filter(c => c.irrigazione).map(c => [c.voce, c.quantita, c.prezzoMano ? c.prezzo : ''].join(' ')).join();
+    r.serie = ug(rigaIrrigazione(serie)) === 'Ugello Serie A 3 ,Ugello Serie B 4 ,Ugello Uno 2 ' &&
+      ug(rigaIrrigazione(serie, diPrima)) === 'Ugello Serie A 3 5,Ugello Serie B 4 5,Ugello Uno 8 ' &&
+      ug(rigaIrrigazione(serie, { ...diPrima, tolti: ['irr:c:ks'] })) === 'Ugello Uno 8 ';
+    r.serieDetto = ug(rigaIrrigazione(serie, diPrima));
     await importaProgettoIrrigazione(new File([vecchioTesto], 'vecchio.json'));
     r.vecchio = /salvalo di nuovo/.test(errore) && d.righe.filter(x => x.irrigazione).length === 1;
     await importaProgettoIrrigazione(new File([JSON.stringify({ ...JSON.parse(testo), versione: 2 })], 'futuro.json'));
@@ -7653,6 +7709,8 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
   ok('senza prezzi d\'acquisto il ricarico dice che non ha su cosa lavorare', irrUff.senzaCosti, JSON.stringify(irrUff));
   ok('il progetto corretto aggiorna la stessa riga: quantità nuove, e restano prezzo, tolti, ricarico e ore',
     irrUff.reimport, JSON.stringify(irrUff));
+  ok('nel preventivo gli ugelli con lo stesso codice restano divisi, e quello deciso prima resta',
+    irrUff.serie, JSON.stringify(irrUff));
   ok('la scheda di cantiere dice cosa va su quale settore, senza prezzi', irrUff.scheda, JSON.stringify(irrUff));
   ok('al cliente va la voce a corpo, senza codici né prezzi d\'acquisto', irrUff.foglio, JSON.stringify(irrUff));
   ok('il listino dice quali articoli dei preventivi non ci sono', irrUff.mancanti, JSON.stringify(irrUff));

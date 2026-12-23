@@ -1261,7 +1261,11 @@ se si conta da solo, una regola — `irrigatore`, `irrigatore <serie>`, `settore
 arrotondato per eccesso) (`materialiProposti()`). Gli ugelli escono dalla distinta, col
 codice come ottava colonna del catalogo ugelli, facoltativa: i cataloghi di prima ne
 hanno sette. Lo stesso articolo da due regole — il corpo statico per tre serie — è una
-riga sola (`chiaveMateriale()`: il codice, o il nome). Quello che non ha regola si
+riga sola (`chiaveMateriale()`: il codice, o il nome). **Gli ugelli vanno per nome**, nel tool e
+in ufficio (`chiaveIrrigazione()`): una serie ha spesso un codice solo, e per codice due ugelli
+diversi facevano una riga sola col nome del primo, senza sapere quanti ordinarne di ognuno. I
+progetti e i preventivi di prima, per codice, tengono tolti e prezzi (`chiaviDegliUgelli()`,
+`rigaIrrigazione()`); la quantità corretta solo se l'ugello con quel codice è uno. Quello che non ha regola si
 aggiunge a mano. **I T della linea** si contano con `irrigatore-1`: in ogni settore gli
 irrigatori meno uno, perché l'ultimo chiude la linea; `irrigatore-1 <serie>` conta solo
 quella serie (il T20 su una linea, il T25 sull'altra). **L'ala gocciolante** è una riga del

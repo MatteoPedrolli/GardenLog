@@ -1041,6 +1041,7 @@ $('openFile').onchange = e => {
       uid = Math.max(0, ...rows.map(r => r.id)) + 1;
       $('catText').value = catalogToText(); $('catCount').textContent = catalog.length;
       salvaCatalogo();
+      chiaviDegliUgelli();
       renderProve(); renderRows();
     } catch { alert('File non riconosciuto: apri un file .json salvato da questo strumento.'); }
   });
@@ -1172,9 +1173,9 @@ const scrivi = n => String(Math.round((Number(n) || 0) * 100) / 100).replace('.'
 // Le proposte: gli ugelli della distinta, poi le regole del catalogo.
 function materialiProposti(){
   const out = new Map();
-  const metti = (m, quantita, calcolo) => {
+  const metti = (m, quantita, calcolo, chiave) => {
     if (!(quantita > 0)) return;
-    const k = chiaveMateriale(m);
+    const k = chiave || chiaveMateriale(m);
     const gia = out.get(k);
     if (gia) { gia.quantita += quantita; gia.calcolo += ' + ' + calcolo; return; }
     out.set(k, {chiave: k, codice: m.codice || '', descrizione: m.descrizione, unita: m.unita || 'n', quantita, calcolo});
@@ -1188,9 +1189,13 @@ function materialiProposti(){
     if (!ugelli.has(k)) ugelli.set(k, {it, n: 0});
     ugelli.get(k).n += r.qta;
   });
+  // La chiave di un ugello è il nome, non il codice: il fornitore vende una serie con un
+  // codice solo, e per codice due ugelli diversi facevano una riga sola, col nome del
+  // primo — il prezzo tornava, ma non si sapeva quanti ordinarne di ognuno.
   ugelli.forEach(({it, n}) => {
     const colore = it.colore && !it.modello.toLowerCase().includes(it.colore.toLowerCase()) ? ' ' + it.colore : '';
-    metti({codice: it.codice || '', descrizione: `Ugello ${it.serie} ${it.modello}${colore}`, unita: 'n'}, n, 'dalla distinta');
+    const m = {codice: it.codice || '', descrizione: `Ugello ${it.serie} ${it.modello}${colore}`, unita: 'n'};
+    metti(m, n, 'dalla distinta', chiaveMateriale({descrizione: m.descrizione}));
   });
   const c = conteggiProgetto();
   materialiCatalogo.forEach(m => {
@@ -1230,6 +1235,24 @@ function materialiProposti(){
     metti(m, q, `${regola} · ${cosa}`);
   });
   return [...out.values()];
+}
+
+// Un progetto salvato quando gli ugelli andavano per codice: quello tolto resta tolto,
+// e la quantità corretta segue l'ugello, se con quel codice ce n'è uno solo. Con più
+// d'uno era il totale di tutti, e non si sa dividere: si torna a quello contato.
+function chiaviDegliUgelli(){
+  const regole = new Set(materialiCatalogo.map(chiaveMateriale));
+  const perCodice = new Map();
+  materialiProposti().filter(m => m.codice && m.chiave.startsWith('d:')).forEach(m => {
+    const k = chiaveMateriale(m);
+    if (!regole.has(k)) perCodice.set(k, (perCodice.get(k) || []).concat([m.chiave]));
+  });
+  perCodice.forEach((chiavi, k) => {
+    if (statoMateriali.tolti.includes(k)) statoMateriali.tolti = statoMateriali.tolti.filter(x => x !== k).concat(chiavi);
+    if (statoMateriali.mano[k] == null) return;
+    if (chiavi.length === 1 && statoMateriali.mano[chiavi[0]] == null) statoMateriali.mano[chiavi[0]] = statoMateriali.mano[k];
+    delete statoMateriali.mano[k];
+  });
 }
 
 // L'elenco che va al preventivo: le proposte meno quelle tolte, con le quantità

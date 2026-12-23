@@ -954,7 +954,7 @@ textarea.cosa-manca:focus { background: var(--white); border-style: solid; }
 <!-- Il numero è quello di CACHE in sw.js: senza, per dieci minuti dopo una pubblicazione il
      browser tiene il rapportino.js di prima sotto la pagina nuova, e l'elenco per il
      telefono è partito così, senza le sottocategorie. -->
-<script src="../rapportino.js?v=122"></script>
+<script src="../rapportino.js?v=123"></script>
 <script>
 // ── L'APP DELL'UFFICIO ──
 // Non ha un database suo in senso proprio: il suo archivio sono file nella
@@ -2895,6 +2895,15 @@ function riassuntoRicontrolla() {
 // La più recente per prima. Le righe sono poche e corte apposta: un elenco lungo
 // non si legge, e quello che non si legge tanto vale non scriverlo.
 const NOVITA = [
+  {
+    versione: '2026-12-23d',
+    data: '2026-12-23',
+    titolo: 'Nel progetto dell\'irrigazione, una riga per ogni ugello',
+    righe: [
+      'Nel **tool dell\'irrigazione** ogni ugello ha la sua riga fra i materiali, anche se il **codice** del fornitore è lo stesso: si vede quanti ordinarne di ognuno.',
+      'Vale anche nel **preventivo** e nella **scheda di cantiere**. Per un progetto già fatto: aprilo nel tool, salvalo e importalo di nuovo nel preventivo. I prezzi che hai scritto restano.',
+    ],
+  },
   {
     versione: '2026-12-23c',
     data: '2026-12-23',
@@ -5773,7 +5782,10 @@ function leggiProgettoIrrigazione(testo) {
   };
 }
 
-const chiaveIrrigazione = m => 'irr:' + (m.codice ? 'c:' + pulisciTesto(m.codice) : 'd:' + pulisciTesto(m.descrizione));
+// Un ugello si riconosce dal nome, come nel tool: più ugelli di una serie possono avere un
+// codice solo, e per codice diventavano una riga sola col nome del primo.
+const eUgello = m => /^ugello /i.test(m.descrizione);
+const chiaveIrrigazione = m => 'irr:' + (m.codice && !eUgello(m) ? 'c:' + pulisciTesto(m.codice) : 'd:' + pulisciTesto(m.descrizione));
 const CHIAVE_MANODOPERA_IRRIGAZIONE = 'irr:manodopera';
 
 // La voce a corpo dell'impianto. Rifatta da un progetto corretto, le quantità
@@ -5786,10 +5798,20 @@ function rigaIrrigazione(p, vecchia) {
   const comp = [];
   p.materiali.forEach(m => {
     const chiave = chiaveIrrigazione(m);
-    if (tolti.has(chiave)) return;
+    // I preventivi di prima hanno gli ugelli per codice. Quello che si era deciso resta:
+    // tolto, tolto; il prezzo, che è uno per codice, vale per tutti; la quantità corretta
+    // solo se l'ugello con quel codice è uno, o era il totale di tutti.
+    const diPrima = eUgello(m) && m.codice && !p.materiali.some(x => !eUgello(x) && pulisciTesto(x.codice) === pulisciTesto(m.codice))
+      ? 'irr:c:' + pulisciTesto(m.codice) : '';
+    if (tolti.has(chiave) || (diPrima && tolti.has(diPrima))) return;
     const doppio = comp.find(x => x.chiave === chiave);
     if (doppio) { if (!doppio.quantitaMano) doppio.quantita += m.quantita; return; }
-    const gia = prima.find(x => x.chiave === chiave);
+    let gia = prima.find(x => x.chiave === chiave);
+    if (!gia && diPrima) {
+      gia = prima.find(x => x.chiave === diPrima);
+      const soli = new Set(p.materiali.filter(x => pulisciTesto(x.codice) === pulisciTesto(m.codice)).map(chiaveIrrigazione));
+      if (gia && soli.size > 1) gia = { ...gia, quantitaMano: false };
+    }
     comp.push({ chiave, irrigazione: true, codice: m.codice, voce: m.descrizione, unita: m.unita,
       quantita: gia && gia.quantitaMano ? gia.quantita : m.quantita, quantitaMano: !!(gia && gia.quantitaMano),
       prezzo: gia && gia.prezzoMano ? gia.prezzo : '', prezzoMano: !!(gia && gia.prezzoMano), daProgetto: m.calcolo });
