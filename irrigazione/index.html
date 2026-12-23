@@ -1553,7 +1553,7 @@ function leggiDXF(testo){
     else if (sezione === 'ENTITIES') entita.push(e);
   });
 
-  const linee = [], testi = [];
+  const linee = [];
   const per = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
   const componi = (m, n) => [m[0]*n[0] + m[2]*n[1], m[1]*n[0] + m[3]*n[1], m[0]*n[2] + m[2]*n[3], m[1]*n[2] + m[3]*n[3],
     m[0]*n[4] + m[2]*n[5] + m[4], m[1]*n[4] + m[3]*n[5] + m[5]];
@@ -1599,9 +1599,6 @@ function leggiDXF(testo){
       return d[g];
     });
   };
-  const pulisci = t => t.replace(/\\U\+([0-9A-F]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/%%d/gi, '°').replace(/%%c/gi, 'ø').replace(/%%p/gi, '±').replace(/%%[uo]/gi, '')
-    .replace(/\\P/g, ' ').replace(/\\[ACcFfHQTWp][^;\\]*;/g, '').replace(/\\[LlOoKk]/g, '').replace(/[{}]/g, '').trim();
 
   const percorri = (lista, m, livelloPadre, fondo) => {
     for (let i = 0; i < lista.length; i++) {
@@ -1637,13 +1634,8 @@ function leggiDXF(testo){
           if (!(nv(lista[i], 70) & 16)) v.push({x: nv(lista[i], 10), y: nv(lista[i], 20), b: nv(lista[i], 42)}); }
         if (!(nv(e, 70) & 80)) metti(conArchi(v, (nv(e, 70) & 1) === 1));   // non le superfici
       }
-      else if (e.tipo === 'TEXT' || e.tipo === 'MTEXT') {
-        const t = pulisci(e.dati.filter(p => p[0] === 1 || (p[0] === 3 && e.tipo === 'MTEXT')).map(p => p[1]).join(''));
-        const [x, y] = per(mm, nv(e, 10), nv(e, 20));
-        const scala = Math.sqrt(Math.abs(mm[0] * mm[3] - mm[1] * mm[2]));
-        if (t) testi.push({livello: liv, x, y, h: nv(e, 40, 1) * scala, giro: nv(e, 50) + Math.atan2(mm[1], mm[0]) / RAD,
-          testo: t.slice(0, 200), alto: e.tipo === 'MTEXT' && nv(e, 71, 1) <= 3});
-      }
+      // I testi del CAD si lasciano fuori: per progettare non servono, e uscivano enormi in
+      // mezzo al disegno, coi codici di formato al posto delle parole.
       else if (e.tipo === 'INSERT' || e.tipo === 'DIMENSION') {
         const b = blocchi[val(e, 2, '')];
         if (!b || fondo > 8) continue;
@@ -1657,7 +1649,7 @@ function leggiDXF(testo){
     }
   };
   percorri(entita, [1, 0, 0, 1, 0, 0], '', 0);
-  return sfondoDaLinee(linee, testi, livelliCAD);
+  return sfondoDaLinee(linee, livelliCAD);
 }
 
 const LIVELLO_SCALA = /^(scala|scala[ _-]?1 ?m|metro)$/i;
@@ -1665,7 +1657,7 @@ const LIVELLO_SCALA = /^(scala|scala[ _-]?1 ?m|metro)$/i;
 // Dalle coordinate del CAD (y in su, magari a sei cifre) a quelle della mappa: si
 // parte da zero e la y scende. L'origine si tiene: caricando il disegno corretto,
 // gli irrigatori già posati restano dove erano rispetto al giardino.
-function sfondoDaLinee(linee, testi, livelliCAD){
+function sfondoDaLinee(linee, livelliCAD){
   linee = linee.filter(l => l.punti.every(p => isFinite(p[0]) && isFinite(p[1])));
   if (!linee.length) throw new Error('nel disegno non ci sono linee da mostrare');
   const visibili = linee.filter(l => !livelliCAD[l.livello]);
@@ -1679,15 +1671,13 @@ function sfondoDaLinee(linee, testi, livelliCAD){
     if (!livelli.has(l.livello)) livelli.set(l.livello, []);
     livelli.get(l.livello).push('M' + l.punti.map(([x, y]) => nx(x) + ' ' + ny(y)).join('L'));
   });
-  testi.forEach(t => { if (!livelli.has(t.livello)) livelli.set(t.livello, []); });
   // La linea di un metro, se è l'unica sul suo livello: due non si sa quale sia.
   const metro = linee.filter(l => LIVELLO_SCALA.test(l.livello.trim()));
   const lungo = metro.length === 1 && metro[0].punti.length === 2
     ? Math.hypot(metro[0].punti[0][0] - metro[0].punti[1][0], metro[0].punti[0][1] - metro[0].punti[1][1]) : 0;
   return {
     sfondo: {tipo: 'dxf', w, h, x0, y1,
-      livelli: [...livelli].map(([nome, d]) => ({nome, d: d.join(''), spento: !!livelliCAD[nome]})),
-      testi: testi.filter(t => isFinite(t.x) && isFinite(t.y)).map(t => ({livello: t.livello, x: nx(t.x), y: ny(t.y), h: +t.h.toFixed(dec), giro: +t.giro.toFixed(1), testo: t.testo, alto: t.alto}))},
+      livelli: [...livelli].map(([nome, d]) => ({nome, d: d.join(''), spento: !!livelliCAD[nome]}))},
     unitaMetro: lungo, lineeScala: metro.length,
   };
 }
@@ -1918,12 +1908,9 @@ function mostraMappa(){
 function disegnaSfondo(){
   const s = mappa.sfondo;
   if (!s) { $('telaSfondo').innerHTML = ''; return; }
-  const spenti = new Set((s.livelli || []).filter(l => l.spento).map(l => l.nome));
   $('telaSfondo').innerHTML = s.tipo === 'immagine'
     ? `<image href="${esc(s.src)}" width="${s.w}" height="${s.h}" opacity=".75"/>`
-    : s.livelli.filter(l => !l.spento && l.d).map(l => `<path d="${esc(l.d)}"/>`).join('') +
-      s.testi.filter(t => !spenti.has(t.livello)).map(t =>
-        `<text transform="translate(${t.x} ${t.y}) rotate(${-t.giro})" font-size="${t.h}"${t.alto ? ` dy="${t.h}"` : ''}>${esc(t.testo)}</text>`).join('');
+    : s.livelli.filter(l => !l.spento && l.d).map(l => `<path d="${esc(l.d)}"/>`).join('');
   $('mappaLivelli').hidden = s.tipo !== 'dxf';
   $('livelliMappa').innerHTML = (s.livelli || []).map((l, k) =>
     `<label><input type="checkbox" data-livello="${k}"${l.spento ? '' : ' checked'}> ${esc(l.nome)}</label>`).join('');
@@ -2427,8 +2414,7 @@ function apriMappa(d){
   if (d && d.sfondo && ['dxf', 'immagine'].includes(d.sfondo.tipo) && (d.sfondo.tipo === 'dxf' || /^data:image\//.test(d.sfondo.src || ''))) {
     const s = d.sfondo;
     mappa.sfondo = {tipo: s.tipo, nome: String(s.nome || ''), w: n(s.w), h: n(s.h), ...(s.tipo === 'immagine' ? {src: s.src} : {x0: n(s.x0), y1: n(s.y1),
-      livelli: (s.livelli || []).map(l => ({nome: String(l.nome), d: String(l.d || ''), spento: !!l.spento})),
-      testi: (s.testi || []).map(t => ({livello: String(t.livello), x: n(t.x), y: n(t.y), h: n(t.h), giro: n(t.giro), testo: String(t.testo || ''), alto: !!t.alto}))})};
+      livelli: (s.livelli || []).map(l => ({nome: String(l.nome), d: String(l.d || ''), spento: !!l.spento}))})};
     mappa.mpu = n(d.mpu); mappa.scorta = n(d.scorta); mappa.materialeTubi = {...(d.materialeTubi || {})};
     mappa.irrigatori = (d.irrigatori || []).map(i => ({id: n(i.id), settore: n(i.settore) || 1, serie: String(i.serie || ''), modello: String(i.modello || ''),
       arco: String(i.arco || ''), gradi: n(i.gradi), giro: n(i.giro), x: n(i.x), y: n(i.y)}));

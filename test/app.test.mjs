@@ -7467,9 +7467,9 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
   const tiraM = async (da, a) => { await pagM.mouse.move(...da); await pagM.mouse.down(); await pagM.mouse.move(...a, { steps: 4 }); await pagM.mouse.up(); };
   const mappa1 = await pagM.evaluate(() => ({ w: mappa.sfondo.w, h: mappa.sfondo.h, mpu: mappa.mpu, strumento,
     quote: mappa.sfondo.livelli.find(l => l.nome === 'Quote').spento, albero: mappa.sfondo.livelli.some(l => l.nome === 'Verde' && l.d.length > 100),
-    testo: document.querySelector('#telaSfondo text').textContent, bloccato: document.querySelector('[data-strumento=irrigatore]').disabled }));
-  ok('il DXF si legge: misure, blocchi, testi, e un livello spento in CAD resta spento e fuori dalle misure',
-    mappa1.w === 2000 && mappa1.h === 1000 && mappa1.quote && mappa1.albero && mappa1.testo === 'Pozzo ø80 <b>', JSON.stringify(mappa1));
+    testi: document.querySelectorAll('#telaSfondo text').length, bloccato: document.querySelector('[data-strumento=irrigatore]').disabled }));
+  ok('il DXF si legge: misure e blocchi, senza i testi, e un livello spento in CAD resta spento e fuori dalle misure',
+    mappa1.w === 2000 && mappa1.h === 1000 && mappa1.quote && mappa1.albero && mappa1.testi === 0, JSON.stringify(mappa1));
   ok('senza scala non si posa niente, e si va dritti a prenderla', mappa1.mpu === 0 && mappa1.strumento === 'scala' && mappa1.bloccato, JSON.stringify(mappa1));
   // Il muro di 12 m, cliccato un po' storto: i capi si agganciano.
   await pagM.fill('#mScala', '12,0');

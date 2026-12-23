@@ -1256,7 +1256,7 @@ riaperta a ogni ricarica.
 **La mappa: il disegno del CAD, e sopra irrigatori e tubi.** Gli irrigatori si posavano
 in CAD, si contavano a mano e si ricopiavano. Adesso si carica il disegno (`caricaMappa()`):
 **DXF**, perché è testo e si legge senza una libreria (`leggiDXF()`: linee, polilinee,
-archi, spline, testi, blocchi), o un'immagine. Il DWG si rifiuta dicendolo. Il giardino si
+archi, spline, blocchi; i testi no, per progettare non servono), o un'immagine. Il DWG si rifiuta dicendolo. Il giardino si
 disegna ancora in CAD: qui non si disegnano muri.
 
 - **La scala esce da una linea di cui si sa la misura** (`mpu`, metri per unità): se sul
