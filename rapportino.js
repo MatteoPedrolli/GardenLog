@@ -1232,7 +1232,9 @@ function pezzoDellaRiga(riga, pezzi) {
   const codice = pulito(riga.codice);
   if (codice) return tutti.find(p => pulito(p.codice) === codice) || null;
   const nome = pulito(riga.voce);
-  return nome ? tutti.find(p => !p.codice && pulito(p.nome) === nome) || tutti.find(p => pulito(p.nome) === nome) || null : null;
+  // In ufficio un ugello risponde anche al nome col modello, com'era scritto sul telefono prima.
+  return nome ? tutti.find(p => !p.codice && pulito(p.nome) === nome) || tutti.find(p => pulito(p.nome) === nome) ||
+    tutti.find(p => (p.nomi || []).includes(nome)) || null : null;
 }
 
 // Quanto vale una riga del rapportino a listino. Il prezzo delle piante arriva
