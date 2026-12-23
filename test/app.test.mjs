@@ -7450,7 +7450,7 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
   const storte = await pagM.evaluate(() => {
     const base = parseCatalog(CATALOGO_BASE).filter(gradiVoce).sort((a, b) => gradiVoce(a) - gradiVoce(b));
     return { quante: base.length, male: base.filter((x, i) => base.slice(i + 1).some(y => y.serie === x.serie && y.modello === x.modello &&
-      gradiVoce(y) > gradiVoce(x) && y.portata <= x.portata)).map(x => [x.serie, x.modello, x.arco, x.portata].join(' ')) };
+      gradiVoce(y) > gradiVoce(x) && y.q <= x.q)).map(x => [x.serie, x.modello, x.arco, x.q].join(' ')) };
   });
   ok('nel catalogo di partenza un arco più largo butta sempre più acqua', storte.quante > 10 && !storte.male.length, JSON.stringify(storte));
   const giardino = (dx, conScala) => {
@@ -8052,7 +8052,8 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     r.serieTelefono = pz.filter(x => /^Rack A/.test(x.nome) && x.sotto === 'Ugelli' && x.prezzo === 3).length === 3 &&
       listino.filter(a => /^rk$/i.test(a.codice)).length === 1 && rack().length === 3 && rack().every(a => a.costo === 2);
     r.nomiTelefono = z('ALA-16').nome === 'Ala gocciolante' && z('ALA-16').categoria === 'Tubi' && z('ALA-16').sotto === '' &&
-      z('R1-Q').nome === 'Rain R1 90°' && z('R1-H').nome === 'Rain R1 180°' && !pz.some(x => /^Ugello/.test(x.nome) && x.nome !== 'Ugello Corpo X');
+      riga('R1-Q').descrizione === 'Rain R1 90°' && riga('R1-H').descrizione === 'Rain R1 180°' && !z('R1-Q') && !z('R1-H') &&
+      pz.filter(x => /^Rain/.test(x.nome)).map(x => x.nome + '|' + x.codice + '|' + x.sotto).join() === 'Rain||Ugelli' && !pz.some(x => /°/.test(x.nome)) && !pz.some(x => /^Ugello/.test(x.nome) && x.nome !== 'Ugello Corpo X');
     await ricarica();
     r.nonRiscritto = (await leggiTesto(CARTELLA, FILE_PEZZI)) === perTel;
     // Il conto di un rapportino coi pezzi: per codice, e per nome solo chi il codice non ce l'ha.
@@ -8072,6 +8073,14 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     ps.codice = '';
     r.perNome = ['Hunter PS', 'Hunter PS PS-10'].every(voce => pezzoDellaRiga({ voce, codice: '' }, pezziColPrezzo())?.prezzo === 5.2);
     ps.codice = 'PS10';
+    // La serie con due codici sul telefono è una riga sola: il prezzo c'è solo se è uno, e
+    // un rapportino di prima, col codice, trova ancora il suo.
+    const docR = { ...rapportino, righe: ['', 'R1-H'].map((codice, i) => ({ chiave: 'r' + i, voceID: '', voce: 'Rain', quantita: 1, unita: 'n', prezzo: null, pezzo: true, codice })) };
+    const prezziR = (q, h, r2 = q) => { riga('R1-Q').costo = q; riga('R1-H').costo = h; riga('Rain R2').costo = r2;
+      return costruisciConteggio(docR, null).filter(x => x.pezzo).map(x => x.prezzo).join('|'); };
+    const costiR = ['R1-Q', 'R1-H', 'Rain R2'].map(k => riga(k).costo);
+    r.serieRaccolta = [prezziR(10, 10), prezziR(10, 20), prezziR(10, '')];
+    prezziR(...costiR);
     // Senza ricarico niente prezzo: sarebbe quello d'acquisto. Lo zero scritto sì.
     disegnaListino();
     modificaRicaricoIrrigazione('');
@@ -8199,7 +8208,9 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
   ok('una serie con codici diversi resta divisa, e con lo stesso codice su tutte torna una riga', catUff.divisa && catUff.riunita, JSON.stringify(catUff));
   ok('una serie di ugelli che si chiama come un materiale non ci finisce dentro', catUff.omonimo, JSON.stringify(catUff));
   ok('l\'ala gocciolante non è un ugello: sta fra i Tubi, a metri', catUff.ala, JSON.stringify(catUff));
-  ok('al telefono gli ugelli vanno senza «Ugello» davanti, e i codici diversi di una serie li distinguono modello e arco', catUff.nomiTelefono, JSON.stringify(catUff));
+  ok('al telefono gli ugelli vanno una riga per serie, senza gradi, anche coi codici diversi che in Listino la dividono', catUff.nomiTelefono, JSON.stringify(catUff));
+  ok('e nel conto quella riga ha il prezzo solo se è lo stesso per tutta la serie; chi ha il codice trova il suo',
+    JSON.stringify(catUff.serieRaccolta) === '["13|13","|26","|"]', JSON.stringify(catUff.serieRaccolta));
   ok('il prezzo di un ugello senza codice si trova per nome, e lo segue quando nel tool ha il codice', catUff.segueCodice && catUff.perNome, JSON.stringify(catUff));
   ok('accanto al prezzo d\'acquisto c\'è quello per il cliente, col ricarico unico, che segue mentre si scrive',
     catUff.ricaricato && catUff.segue, JSON.stringify(catUff));

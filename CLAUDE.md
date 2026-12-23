@@ -1456,7 +1456,9 @@ quelle, con `Pezzo` e `Codice`; nel rapportino viaggia con `pezzo: true` e `codi
 sull'operazione, senza alzare `VERSIONE_RAPPORTINO`. **Senza quantità ferma il salvataggio**: non
 arriverebbe nel conto, e non se ne accorgerebbe nessuno. Nello storico i pezzi sono un'etichetta
 sola, come le piante. **Il codice sul telefono non si legge**: in giardino non dice niente, viaggia e
-basta. In **Irrigatori** gli ugelli hanno una **sottocategoria** (`sotto: 'Ugelli'` nel file dei
+basta. **Gli ugelli lì sono una riga per serie, sempre** (`serieRaccolte()`): anche quando in Listino
+la serie è divisa fra più codici, o tornavano modelli e gradi. Raccolta, la riga non ha codice, e il
+prezzo solo se è uguale per tutti: se no arriva nel conto senza, e lo decide l'ufficio. In **Irrigatori** gli ugelli hanno una **sottocategoria** (`sotto: 'Ugelli'` nel file dei
 pezzi, senza alzare `VERSIONE_PEZZI`), che c'è solo lì: aperta li mostra tutti, senza «Ugello»
 davanti, e vanno per serie come in Listino.
 

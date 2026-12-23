@@ -954,7 +954,7 @@ textarea.cosa-manca:focus { background: var(--white); border-style: solid; }
 <!-- Il numero è quello di CACHE in sw.js: senza, per dieci minuti dopo una pubblicazione il
      browser tiene il rapportino.js di prima sotto la pagina nuova, e l'elenco per il
      telefono è partito così, senza le sottocategorie. -->
-<script src="../rapportino.js?v=127"></script>
+<script src="../rapportino.js?v=128"></script>
 <script>
 // ── L'APP DELL'UFFICIO ──
 // Non ha un database suo in senso proprio: il suo archivio sono file nella
@@ -1860,7 +1860,7 @@ function operazioneDellaRiga(doc, riga) {
 }
 
 function costruisciConteggio(doc, precedenti) {
-  const pezzi = (doc.righe || []).some(r => r.pezzo) ? pezziColPrezzo() : [];
+  const pezzi = (doc.righe || []).some(r => r.pezzo) ? pezziColPrezzo().concat(serieRaccolte()) : [];
   const precedentiTutte = Array.isArray(precedenti) ? precedenti : [];
   const gruppi = precedentiTutte.filter(x => x.gruppo);
   // Le righe dentro un gruppo si riallineano come le altre — la quantità segue il
@@ -2895,6 +2895,15 @@ function riassuntoRicontrolla() {
 // La più recente per prima. Le righe sono poche e corte apposta: un elenco lungo
 // non si legge, e quello che non si legge tanto vale non scriverlo.
 const NOVITA = [
+  {
+    versione: '2026-12-23i',
+    data: '2026-12-23',
+    titolo: 'Sul telefono gli ugelli solo per serie',
+    righe: [
+      'Scegliendo un ugello nella visita si legge **solo la serie**, «Hunter Rotator»: modello, colore e gradi non ci sono più, nemmeno quando nel catalogo hanno codici diversi.',
+      'Se quei codici hanno **prezzi diversi**, la riga arriva nel conto senza prezzo e si decide qui. In Listino restano separati, uno per codice.',
+    ],
+  },
   {
     versione: '2026-12-23h',
     data: '2026-12-23',
@@ -10225,6 +10234,26 @@ function prezzoRicaricatoIrrigazione(a) {
 const pezziColPrezzo = articoli => (articoli || IRRIGAZIONE.articoli).map(a => ({ codice: a.codice, nome: a.descrizione, nomi: a.nomi,
   unita: a.unita, categoria: a.categoria || '', sotto: a.sotto || '', prezzo: prezzoRicaricatoIrrigazione(a) }));
 
+// Una serie con più codici in Listino resta divisa, perché sono prezzi diversi; sul
+// telefono no: modello e gradi in giardino non si scelgono, e con un codice per arco
+// erano ventisei righe per cinque ugelli. Lì è una riga sola, senza codice, e il prezzo
+// c'è solo se è lo stesso per tutti: se no la riga arriva nel conto senza, e lo decide
+// l'ufficio, che sa quale ugello è stato montato.
+function serieRaccolte() {
+  const serie = new Map();
+  IRRIGAZIONE.articoli.filter(a => a.inCatalogo && a.sotto && a.serie)
+    .forEach(a => serie.set(a.serie, (serie.get(a.serie) || []).concat([a])));
+  return [...serie.values()].filter(sue => sue.length > 1).map(sue => {
+    const prezzi = new Set(sue.map(prezzoRicaricatoIrrigazione));
+    return { codice: '', nome: sue[0].nomeSerie, serie: sue[0].serie, unita: sue[0].unita, categoria: sue[0].categoria,
+      sotto: sue[0].sotto, prezzo: prezzi.size === 1 ? [...prezzi][0] : '' };
+  });
+}
+function pezziPerIlTelefono() {
+  const raccolte = serieRaccolte(), divise = new Set(raccolte.map(p => p.serie));
+  return pezziColPrezzo(IRRIGAZIONE.articoli.filter(a => a.inCatalogo && !(a.sotto && divise.has(a.serie)))).concat(raccolte);
+}
+
 // L'elenco che il telefono scarica con la chiave, per scegliere un pezzo in giardino:
 // solo quelli del catalogo — il listino del fornitore intero sarebbero centinaia di
 // articoli mai usati — e senza il prezzo d'acquisto. Come l'agenda lo scrive
@@ -10235,7 +10264,7 @@ const pezziColPrezzo = articoli => (articoli || IRRIGAZIONE.articoli).map(a => (
 async function aggiornaPezziTelefono() {
   if (!CATALOGO_IRR || CARTELLA_VUOTA || IRRIGAZIONE_DA_SALVARE) return;
   if (NON_LETTI.has(FILE_CATALOGO_IRRIGAZIONE) || NON_LETTI.has(FILE_LISTINO_IRRIGAZIONE)) return;
-  const doc = costruisciPezzi(pezziColPrezzo(IRRIGAZIONE.articoli.filter(a => a.inCatalogo)));
+  const doc = costruisciPezzi(pezziPerIlTelefono());
   let prima = null;
   try { prima = leggiPezzi(await leggiTesto(CARTELLA, FILE_PEZZI)); } catch (e) { /* non c'è, o è rotto: si scrive */ }
   if (prima && JSON.stringify(prima.pezzi) === JSON.stringify(doc.pezzi)) return;
@@ -10372,7 +10401,7 @@ function ugelliCatalogoIrrigazione(testo) {
       const nomi = nomiDi(sue).filter(n => !contesi.has(n)).concat(divisa ? [base, base + ' e altri'].map(pulisciTesto) : k);
       const ala = !numeroIrrigazione(righe[0][6]);
       return { codice: (sue.find(c => c[7]) || [])[7] || '', descrizione, unita: ala ? 'm' : 'n', ala, serie: k,
-        intera: !divisa, nomi: [...new Set(nomi)] };
+        nomeSerie: righe[0][0] || righe[0][1], intera: !divisa, nomi: [...new Set(nomi)] };
     });
   });
 }
@@ -10455,7 +10484,7 @@ function unisciCatalogoIrrigazione() {
   IRRIGAZIONE.articoli.forEach(a => {
     if (a.toccato) return;
     Object.assign(a, { categoria: '', categoriaLetta: '', inCatalogo: false, ugello: false, daCompletare: false, regola: '',
-      sotto: '', nomi: null, serie: '', codiceLetto: '' });
+      sotto: '', nomi: null, serie: '', nomeSerie: '', codiceLetto: '' });
     ORIGINE_IRR.delete(a);
   });
   if (!CATALOGO_IRR) return;
@@ -10488,6 +10517,7 @@ function unisciCatalogoIrrigazione() {
     // nome e sono due articoli: solo qui «Ugello» davanti serve.
     const omonimo = u.intera && !u.ala && nomiMateriali.has(pulisciTesto(u.descrizione));
     if (omonimo) u = { ...u, descrizione: 'Ugello ' + u.descrizione };
+    const nomeSerie = (!u.ala && nomiMateriali.has(u.serie) ? 'Ugello ' : '') + u.nomeSerie;
     // Uno a cui qui si sta cambiando il codice è già in tabella, com'è stato scritto.
     if (IRRIGAZIONE.articoli.some(a => a.toccato && a.ugello && a.serie === u.serie &&
       a.codiceLetto.toLowerCase() === u.codice.toLowerCase())) return;
@@ -10510,7 +10540,7 @@ function unisciCatalogoIrrigazione() {
     // L'ala scritta anche fra i materiali è quella: lì ha la sua categoria, e si corregge.
     if (u.ala && a && a.inCatalogo && !a.ugello) return;
     const cosa = { categoria: u.ala ? 'Tubi' : 'Irrigatori', ugello: true, sotto: u.ala ? '' : 'Ugelli',
-      nomi: u.nomi, serie: u.serie, codiceLetto: u.codice };
+      nomi: u.nomi, serie: u.serie, nomeSerie, codiceLetto: u.codice };
     if (a && a.inCatalogo && !suo(a)) {
       // Un codice solo per più ugelli: il fornitore li vende a serie, in una rastrelliera.
       // Restano ugelli diversi, ognuno con la sua riga, ma un codice è un prezzo: la
