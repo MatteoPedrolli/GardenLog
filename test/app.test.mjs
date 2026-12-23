@@ -359,10 +359,11 @@ try {
   await page.evaluate(() => svuotaCoda());
   await page.waitForTimeout(200);
   ok('senza rete il rapportino resta in coda', await page.evaluate(() => DB.coda.length) === 1);
+  // Il servizio risponde con una pagina HTML: non è una conferma. Si prepara prima di
+  // tornare in rete: la coda allora riparte da sola, e trovava ancora la risposta buona.
+  rispostaFinta = 'html';
   await ctx.setOffline(false);
 
-  // il servizio risponde con una pagina HTML: non è una conferma
-  rispostaFinta = 'html';
   await page.evaluate(() => svuotaCoda());
   await page.waitForTimeout(300);
   ok('una risposta che non è una conferma non svuota la coda',
@@ -7452,6 +7453,11 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     statoMateriali = { mano: {}, tolti: [], aggiunti: [] };
     renderRows();
     r.divisi = conta().startsWith('PS 12A Verde PSK 4,PS 10A Rosso PSK 2,SRM') && conta().endsWith(' SRMK 4');
+    // Il codice su una riga sola del modello vale per i suoi archi.
+    catalog.forEach(x => { if (x.serie === 'Hunter PS' && x.modello === '12A') x.codice = ''; });
+    catalog.filter(x => x.serie === 'Hunter PS' && x.modello === '12A').pop().codice = 'PSK';
+    renderRows();
+    r.delModello = conta().startsWith('PS 12A Verde PSK 4,PS 10A Rosso PSK 2');
     // Tolto uno, l'altro resta.
     [...document.querySelectorAll('#materiali tr')].find(t => t.textContent.includes('PS 10A')).querySelector('[data-azione=togli]').click();
     r.togliUno = conta().startsWith('PS 12A Verde PSK 4,SRM');
@@ -7473,7 +7479,7 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     renderRows();
     return r;
   });
-  ok('nel tool ogni ugello ha la sua riga, anche con lo stesso codice del fornitore', perNome.divisi && perNome.togliUno, JSON.stringify(perNome));
+  ok('nel tool ogni ugello ha la sua riga, anche con lo stesso codice del fornitore', perNome.divisi && perNome.delModello && perNome.togliUno, JSON.stringify(perNome));
   ok('un progetto di prima, con gli ugelli per codice, tiene i tolti e la quantità di un ugello solo',
     perNome.mano && perNome.tolti, JSON.stringify(perNome));
 
@@ -7735,12 +7741,14 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     // Il catalogo come lo scriveva il tool fino a ieri: sei colonne, senza categoria.
     await scriviTesto(CARTELLA, FILE, JSON.stringify({ tipo: 'catalogo-irrigazione', versione: 1, aggiornato: '2026-12-10T08:00:00Z',
       ugelli: 'Serie;Modello;Colore;Arco;Pressione;Raggio;Portata;Codice\nHunter Rotator;MP2000;Nero;90°;2,8;4,5;1,2;MP2000-90\n' +
-        'Hunter Rotator;MP2000;Nero;180°;2,8;5;2,9;\nHunter PS;PS-10;;90°;2;3;2,5;\nHunter PS;PS-10;;180°;2;3;5;\n' +
-        'Rain;R1;;90°;2;3;1;R1-Q\nRain;R1;;180°;2;3;2;R1-H\nRack;A1;Rosso;;3;4;2;RK\nRack;A1;Rosso;;3,5;4;2;RK\nRack;A2;Rosso;;3;4;2;RK\nRack;A3;Rosso;;3;4;2;rk\nRack;B1;Blu;;3;4;2;\n' +
+        'Hunter Rotator;MP2000;Nero;180°;2,8;5;2,9;\nHunter Rotator;MP2000;Verde;210°;2,8;5;3,4;\nHunter PS;PS-10;;90°;2;3;2,5;\nHunter PS;PS-10;;180°;2;3;5;\n' +
+        'Rain;R1;;90°;2;3;1;R1-Q\nRain;R1;;180°;2;3;2;R1-H\nRack;A1;Rosso;;3;4;2;RK\nRack;A1;Rosso;;3,5;4;2;RK\nRack;A2;Rosso;;3;4;2;RK\nRack;A3;Rosso;;3;4;2;rk\nRack;B1;Blu;;3;4;2;\nRack;B1;Oro;;4;5;3;\nRack;C1;Verde;;3;4;2;\nRack;C1;Giallo;;3;4;2;\n' +
         'Ala gocciolante;Standard;;in linea;;;0;ALA-16',
       materiali: 'Codice;Descrizione;Unità;Per;Ogni;Quanti\nPGV-101;Elettrovalvola 1";n;settore;1;1\n;Centralina;n;;;\n' +
         ';Sensore pioggia;n;;;\nRT-1;Raccordo a T;n;irrigatore-1;1;1\n;Filtro a Y;n;;;\n;Valvola di sfiato;n;;;\n;Rack B1 Blu;n;;;' }));
     await importaListinoIrrigazione(new File(['PGV-101;Elettrovalvola PGV 1";n;28\nPE25;Tubo PE 25;m;0,90\nMP2000-90;Ugello;n;6,10\nHU-9;Filtro;n;9'], 'l.csv'));
+    // Prezzati quando in listino andavano per colore.
+    ['Verde', 'Giallo'].forEach((x, i) => IRRIGAZIONE.articoli.push({ codice: '', descrizione: 'Ugello Rack C1 ' + x, unita: 'n', costo: 7 + i }));
     IRRIGAZIONE.ricarico = 30; IRRIGAZIONE_DA_SALVARE = true;
     await salvaListinoIrrigazione();
     await ricarica();
@@ -7752,8 +7760,8 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     // catalogo arriva senza prezzo; l'ugello col codice è un Irrigatore, e si cambia nel tool.
     r.unita = riga('PGV-101').costo === 28 && riga('PGV-101').descrizione === 'Elettrovalvola 1"' &&
       /per settore/.test(tr('PGV-101').textContent) && riga('Centralina').costo === '' && riga('RT-1').inCatalogo &&
-      riga('MP2000-90').ugello && riga('MP2000-90').costo === 6.1 && riga('MP2000-90').descrizione === 'Ugello Hunter Rotator MP2000 Nero' &&
-      !tr('MP2000-90').querySelector('input[aria-label="codice"]') && !tr('MP2000-90').querySelector('button') &&
+      riga('MP2000-90').ugello && riga('MP2000-90').costo === 6.1 && riga('MP2000-90').descrizione === 'Hunter Rotator MP2000' &&
+      tr('MP2000-90').querySelector('input[aria-label="codice"]') && !tr('MP2000-90').querySelector('input[aria-label="descrizione"]') && !tr('MP2000-90').querySelector('button') &&
       tr('MP2000-90').textContent.includes('Irrigatori') &&
       IRRIGAZIONE.articoli.filter(a => /PS-10/.test(a.descrizione)).length === 1 && IRRIGAZIONE.articoli.filter(a => /MP2000/.test(a.descrizione)).length === 1;
     r.ala = riga('ALA-16').descrizione === 'Ala gocciolante Standard' && riga('ALA-16').unita === 'm' && /Tubi/.test(tr('ALA-16').textContent) &&
@@ -7761,14 +7769,19 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     // Una serie con un codice solo: tutti in tabella, un prezzo per tutti. Quello già
     // scritto fra i materiali senza «Ugello» davanti è lo stesso, e non si raddoppia.
     const rack = () => IRRIGAZIONE.articoli.filter(a => /^rk$/i.test(a.codice));
-    r.serie = rack().map(a => a.descrizione).join() === 'Ugello Rack A1 Rosso,Ugello Rack A2 Rosso,Ugello Rack A3 Rosso' &&
-      IRRIGAZIONE.articoli.filter(a => /B1 Blu/.test(a.descrizione)).length === 1 && riga('Ugello Rack B1 Blu').sotto === 'Ugelli' &&
-      /8 ugelli/.test(document.getElementById('catalogo-arrivato').textContent);
+    r.serie = rack().map(a => a.descrizione).join() === 'Rack A1,Rack A2,Rack A3' &&
+      IRRIGAZIONE.articoli.filter(a => /Rack B1/.test(a.descrizione)).length === 1 && riga('Rack B1').sotto === 'Ugelli' &&
+      /9 modelli di ugelli/.test(document.getElementById('catalogo-arrivato').textContent);
+    // Due colori prezzati diversi: uno è il prezzo del modello, l'altro resta da guardare. E
+    // il progetto, che dice il colore, trova il prezzo del modello.
+    r.dalColore = riga('Rack C1').costo === 7 && riga('Ugello Rack C1 Giallo').costo === 8 && !riga('Ugello Rack C1 Verde') &&
+      articoloIrrigazione({ codice: '', descrizione: 'Ugello Rack C1 Verde' }) === riga('Rack C1') &&
+      articoloIrrigazione({ codice: '', descrizione: 'Ugello Hunter Rotator MP2000 Verde' }) === riga('MP2000-90');
     const ultimo = IRRIGAZIONE.articoli.indexOf(rack()[2]);
     modificaArticoloIrrigazione(ultimo, 'costo', '2');
     r.serieInsieme = rack().every(a => a.costo === 2) && tr('RK').querySelector('input.prezzo').value === '2';
     // Un ugello senza codice si prezza qui.
-    modificaArticoloIrrigazione(indice('Ugello Hunter PS PS-10'), 'costo', '4');
+    modificaArticoloIrrigazione(indice('Hunter PS PS-10'), 'costo', '4');
     // Il prezzo per il cliente: acquisto più il ricarico, uno per tutti, e segue mentre si scrive.
     r.ricaricato = document.getElementById('ricaricato-irr-' + indice('PGV-101')).textContent === formattaEuro(36.4);
     modificaRicaricoIrrigazione('50');
@@ -7840,7 +7853,7 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     const pz = leggiPezzi(perTel).pezzi, z = k => pz.find(x => (x.codice || x.nome) === k);
     r.perTelefono = z('GN-1').prezzo === 2.25 && z('GN-1').categoria === 'Raccorderia' && z('PE25').prezzo === 1.5 && z('PE25').unita === 'm' &&
       z('RT-1').prezzo === '' && z('MP2000-90').categoria === 'Irrigatori' && z('MP2000-90').sotto === 'Ugelli' &&
-      z('MP2000-90').nome === 'Hunter Rotator MP2000 Nero' && z('MP2000-90').prezzo === 9.15 && z('GN-1').sotto === '' && z('I-25') && !z('HU-9') &&
+      z('MP2000-90').nome === 'Hunter Rotator MP2000' && z('MP2000-90').prezzo === 9.15 && z('GN-1').sotto === '' && z('I-25') && !z('HU-9') &&
       !/costo|ricarico/.test(perTel);
     r.serieTelefono = pz.filter(x => /^Rack A/.test(x.nome) && x.sotto === 'Ugelli' && x.prezzo === 3).length === 3 &&
       listino.filter(a => /^rk$/i.test(a.codice)).length === 1 && rack().length === 3 && rack().every(a => a.costo === 2);
@@ -7860,7 +7873,7 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     c('GN-1').prezzo = 3; c('GN-1').manuale = true;
     r.contoManuale = costruisciConteggio(docP, conto).find(x => x.codice === 'GN-1').prezzo === 3;
     // Il prezzo segue l'ugello che ha avuto il codice dopo; uno senza codice si trova per nome.
-    r.segueCodice = riga('PS10').costo === 4 && !riga('Ugello Hunter PS PS-10');
+    r.segueCodice = riga('PS10').costo === 4 && !riga('Hunter PS PS-10');
     const ps = riga('PS10');
     ps.codice = '';
     r.perNome = pezzoDellaRiga({ voce: 'Hunter PS PS-10', codice: '' }, pezziColPrezzo())?.prezzo === 5.2;
@@ -7899,6 +7912,37 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     modificaArticoloIrrigazione(indice('HU-9'), 'descrizione', 'Filtro a rete');
     await salvaListinoIrrigazione();
     r.nonRiscrive = (await leggiCat()).aggiornato === primaDi && riga('HU-9').descrizione === 'Filtro a rete';
+    // Il codice di un ugello si scrive qui, una volta: va su tutte le righe del modello.
+    const scrivi = (j, codice) => { modificaArticoloIrrigazione(j, 'codice', codice.slice(0, 1));
+      modificaArticoloIrrigazione(j, 'codice', codice); codiceUgelloScritto(j); };
+    disegnaListino();
+    scrivi(indice('Rack B1'), 'RKB');
+    // A1 esce dal codice della serie, C1 ci entra: chi resta tiene il prezzo, chi entra lo prende.
+    scrivi(IRRIGAZIONE.articoli.findIndex(a => a.descrizione === 'Rack A1'), 'RK1');
+    // A una rilettura della cartella, prima di Salva, la serie non perde il prezzo che A1 portava.
+    unisciCatalogoIrrigazione();
+    r.serieTiene = IRRIGAZIONE.articoli.filter(a => /^Rack A[23]$/.test(a.descrizione)).map(a => a.costo).join() === '2,2';
+    scrivi(indice('Rack C1'), 'RK');
+    // Un modello con due codici: cambia solo quello scritto.
+    scrivi(indice('R1-H'), 'R1-Z');
+    // Il codice che stava su una riga sola va anche sulle altre del modello.
+    scrivi(indice('MP2000-90'), 'MP-X');
+    const conCodice = () => IRRIGAZIONE.articoli.filter(a => a.modello && /^rack/.test(a.modello))
+      .map(a => a.descrizione + ' ' + a.codice + ' ' + a.costo).sort().join();
+    const attesi = 'Rack A1 RK1 2,Rack A2 RK 2,Rack A3 rk 2,Rack B1 RKB ,Rack C1 RK 2';
+    r.codici = [conCodice()];
+    CATALOGO_IRR = catalogoIrrigazioneDa(await leggiCat());
+    unisciCatalogoIrrigazione();
+    r.codici.push(conCodice());
+    await salvaListinoIrrigazione();
+    r.codici.push(conCodice());
+    await ricarica();
+    r.codici.push(conCodice().replace('rk', 'RK'));
+    const ugelliOra = (await leggiCat()).ugelli;
+    r.codiciGiusti = r.codici.every(x => x.toLowerCase() === attesi.toLowerCase()) &&
+      /Rack;B1;Blu;;3;4;2;RKB\nRack;B1;Oro;;4;5;3;RKB\nRack;C1;Verde;;3;4;2;RK\nRack;C1;Giallo;;3;4;2;RK\n/.test(ugelliOra) &&
+      ugelliOra.split('RK1').length === 3 && (ugelliOra.match(/^Hunter Rotator;MP2000;.*;MP-X$/gm) || []).length === 3 && !ugelliOra.includes('MP2000-90') && r.serieTiene && /Rain;R1;;90°;2;3;1;R1-Q\nRain;R1;;180°;2;3;2;R1-Z/.test(ugelliOra) &&
+      JSON.parse(await leggiTesto(CARTELLA, FILE_LISTINO_IRRIGAZIONE)).articoli.filter(a => /^rk$/i.test(a.codice)).length === 1;
     window.__catalogoUfficio = await leggiTesto(CARTELLA, FILE);
     // Un ugello aggiunto nel tool compare tornando sulla finestra, senza Ricontrolla; ma
     // non mentre qualcuno sta scrivendo un prezzo.
@@ -7907,17 +7951,17 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     await scriviTesto(CARTELLA, FILE, JSON.stringify(dalToolOra));
     vaiA('listino');
     while (CATALOGO_IN_LETTURA) await new Promise(k => setTimeout(k, 5));
-    r.alRitorno = !!tr('Ugello Nuovo U3') && leggiPezzi(await leggiTesto(CARTELLA, FILE_PEZZI)).pezzi.some(x => x.nome === 'Nuovo U3');
+    r.alRitorno = !!tr('Nuovo U3') && leggiPezzi(await leggiTesto(CARTELLA, FILE_PEZZI)).pezzi.some(x => x.nome === 'Nuovo U3');
     dalToolOra.ugelli += '\nNuovo;U4;;90°;2;3;1;';
     await scriviTesto(CARTELLA, FILE, JSON.stringify(dalToolOra));
-    const inUso = tr('Ugello Nuovo U3').querySelector('input');
+    const inUso = tr('Nuovo U3').querySelector('input');
     inUso.focus();
     await rinfrescaCatalogoIrrigazione();
-    r.nonDisturba = inUso.isConnected && !riga('Ugello Nuovo U4');
+    r.nonDisturba = inUso.isConnected && !riga('Nuovo U4');
     inUso.blur();
     window.dispatchEvent(new Event('focus'));
     while (CATALOGO_IN_LETTURA) await new Promise(k => setTimeout(k, 5));
-    r.alFuoco = !!tr('Ugello Nuovo U4');
+    r.alFuoco = !!tr('Nuovo U4');
     // Un catalogo che c'è e non si legge non si riscrive, e lo dice.
     await scriviTesto(CARTELLA, FILE, '{"tipo":"catalogo-irr');
     await ricarica();
@@ -7945,6 +7989,8 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     catUff.alRitorno && catUff.nonDisturba && catUff.alFuoco, JSON.stringify(catUff));
   ok('più ugelli con lo stesso codice ci sono tutti, in listino e sul telefono, con un prezzo solo',
     catUff.serie && catUff.serieInsieme && catUff.serieTelefono, JSON.stringify(catUff));
+  ok('in listino un ugello è serie e modello, e il prezzo scritto per colore non si perde', catUff.dalColore, JSON.stringify(catUff));
+  ok('il codice di un ugello scritto in listino va su tutte le righe del modello, col suo prezzo', catUff.codiciGiusti, JSON.stringify(catUff));
   ok('l\'ala gocciolante non è un ugello: sta fra i Tubi, a metri', catUff.ala, JSON.stringify(catUff));
   ok('al telefono gli ugelli vanno senza «Ugello» davanti, e due codici con lo stesso nome li distingue l\'arco', catUff.nomiTelefono, JSON.stringify(catUff));
   ok('il prezzo di un ugello senza codice si trova per nome, e lo segue quando nel tool ha il codice', catUff.segueCodice && catUff.perNome, JSON.stringify(catUff));

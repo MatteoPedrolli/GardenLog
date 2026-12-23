@@ -1367,10 +1367,15 @@ pagine»: un pezzo nuovo si scrive qui, e con una categoria va **anche nel catal
 tool**. I pezzi del catalogo entrano nella tabella da soli (`unisciCatalogoIrrigazione()`):
 nome, unità e regola da lì; quelli senza prezzo arrivano vuoti, da completare, e **nel listino
 non si scrivono** finché non ne hanno uno — tornano dal catalogo. Gli **ugelli ci
-sono tutti**, anche senza codice (`ugelliCatalogoIrrigazione()`), come Irrigatori, e si
-cambiano solo nel tool: sono righe della distinta. Si elencavano solo quelli col codice, e il
+sono tutti**, anche senza codice (`ugelliCatalogoIrrigazione()`), come Irrigatori, **per serie e
+modello**: colore, arco e gittata servono a chi progetta e in ufficio facevano confusione. **Il
+codice è del modello**: si scrive in Listino una volta e al Salva va su tutte le sue righe del
+catalogo (`codiceNelCatalogoUgelli()`), e nel tool una riga col codice vale per le altre
+(`codiceUgello()`). Se un modello ha codici diversi, resta diviso. Il resto si cambia nel tool:
+sono righe della distinta. Il progetto chiama l'ugello col colore, che per ordinarlo serve, e il
+prezzo si trova dai `nomi` del modello (`articoloIrrigazione()`). Si elencavano solo quelli col codice, e il
 listino sembrava avere solo i pezzi dell'ultimo preventivo. Lo stesso ugello nel catalogo ha una
-riga per ogni arco e pressione, e qui è uno. **Più ugelli con lo stesso codice sono più righe**
+riga per ogni arco, colore e pressione, e qui è uno. **Più ugelli con lo stesso codice sono più righe**
 (`gemello`): il fornitore vende la serie con un codice solo, e tenerne uno per codice ne faceva
 sparire quasi tutti, dal listino e dal telefono. Un codice è un prezzo: scritto su uno vale per
 tutti (`stessoCodiceIrrigazione()`), e nel file del listino va una volta. Sopra la tabella c'è
@@ -1383,7 +1388,7 @@ tool sta in un'altra scheda, e tornando sull'ufficio si rilegge il solo catalogo
 si rilegge e si cambiano solo le righe toccate qui (`toccato`), per chiave (il codice, o il nome),
 e la chiave che una riga aveva quando è stata letta sta in `ORIGINE_IRR`, così un codice
 corretto qui corregge la riga giusta. Quello che il tool ci ha scritto nel frattempo — un
-ugello, una regola — resta, e regole e ugelli dall'ufficio non si toccano: un pezzo che il
+ugello, una regola — resta, e le regole dall'ufficio non si toccano, né degli ugelli altro che il codice: un pezzo che il
 tool **conta da solo**, tolto qui, resta nel catalogo e perde solo il prezzo. Tolta la
 categoria, il pezzo esce dal catalogo e resta un articolo del listino; uno che stava nel
 catalogo già senza — i cataloghi di prima — resta. Un catalogo che non si legge non si

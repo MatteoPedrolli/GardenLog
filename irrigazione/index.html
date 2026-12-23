@@ -188,7 +188,7 @@ tr.mano td input.q{background:#FBF1DC}
         si aggiunge a mano. <b>Ogni</b> e <b>Quanti</b>: «settore;3;1» è un pozzetto ogni tre settori, «settore;1;2» due raccordi
         per settore. <b>Categoria</b> è una di Irrigatori, Tubi, Raccorderia, Pozzetto, Misti: è come il listino dell'ufficio
         raccoglie i pezzi, e un pezzo si può aggiungere anche da lì. Il codice di un ugello si scrive come ottava colonna
-        del catalogo ugelli.</p>
+        del catalogo ugelli, su una riga del modello, o in ufficio nel Listino.</p>
       <textarea id="matText"></textarea>
       <div class="tools" style="margin-top:8px">
         <button id="matApply" class="primary">Applica catalogo materiali</button>
@@ -1170,6 +1170,14 @@ const plurale = (n, uno, tanti) => n + ' ' + (n === 1 ? uno : tanti);
 // rileggerebbero come uno virgola due.
 const scrivi = n => String(Math.round((Number(n) || 0) * 100) / 100).replace('.', ',');
 
+// Il codice del fornitore è del modello: scritto su una riga del catalogo vale per tutti i
+// suoi archi e colori. Se il modello ne ha di diversi non si indovina quale.
+function codiceUgello(it){
+  if (it.codice) return it.codice;
+  const codici = new Set(catalog.filter(x => x.serie === it.serie && x.modello === it.modello && x.codice).map(x => x.codice));
+  return codici.size === 1 ? [...codici][0] : '';
+}
+
 // Le proposte: gli ugelli della distinta, poi le regole del catalogo.
 function materialiProposti(){
   const out = new Map();
@@ -1194,7 +1202,7 @@ function materialiProposti(){
   // primo — il prezzo tornava, ma non si sapeva quanti ordinarne di ognuno.
   ugelli.forEach(({it, n}) => {
     const colore = it.colore && !it.modello.toLowerCase().includes(it.colore.toLowerCase()) ? ' ' + it.colore : '';
-    const m = {codice: it.codice || '', descrizione: `Ugello ${it.serie} ${it.modello}${colore}`, unita: 'n'};
+    const m = {codice: codiceUgello(it), descrizione: `Ugello ${it.serie} ${it.modello}${colore}`, unita: 'n'};
     metti(m, n, 'dalla distinta', chiaveMateriale({descrizione: m.descrizione}));
   });
   const c = conteggiProgetto();

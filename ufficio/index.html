@@ -954,7 +954,7 @@ textarea.cosa-manca:focus { background: var(--white); border-style: solid; }
 <!-- Il numero è quello di CACHE in sw.js: senza, per dieci minuti dopo una pubblicazione il
      browser tiene il rapportino.js di prima sotto la pagina nuova, e l'elenco per il
      telefono è partito così, senza le sottocategorie. -->
-<script src="../rapportino.js?v=123"></script>
+<script src="../rapportino.js?v=124"></script>
 <script>
 // ── L'APP DELL'UFFICIO ──
 // Non ha un database suo in senso proprio: il suo archivio sono file nella
@@ -2896,10 +2896,12 @@ function riassuntoRicontrolla() {
 // non si legge, e quello che non si legge tanto vale non scriverlo.
 const NOVITA = [
   {
-    versione: '2026-12-23d',
+    versione: '2026-12-23e',
     data: '2026-12-23',
-    titolo: 'Nel progetto dell\'irrigazione, una riga per ogni ugello',
+    titolo: 'Gli ugelli in Listino, per serie e modello',
     righe: [
+      'In **Listino › Irrigazione**, e sul telefono, un ugello è **serie e modello** e basta: niente colori, archi e gittate, che restano nel tool.',
+      'Il **codice** di un ugello si scrive in Listino, una volta per modello: al **Salva** va nel catalogo del tool, su tutte le righe di quel modello.',
       'Nel **tool dell\'irrigazione** ogni ugello ha la sua riga fra i materiali, anche se il **codice** del fornitore è lo stesso: si vede quanti ordinarne di ognuno.',
       'Vale anche nel **preventivo** e nella **scheda di cantiere**. Per un progetto già fatto: aprilo nel tool, salvalo e importalo di nuovo nel preventivo. I prezzi che hai scritto restano.',
     ],
@@ -10018,6 +10020,7 @@ async function salvaListinoIrrigazione() {
     await scriviTesto(CARTELLA, FILE_LISTINO_IRRIGAZIONE, JSON.stringify({ tipo: 'listino-irrigazione', versione: 1,
       aggiornato: new Date().toISOString(), ricarico: IRRIGAZIONE.ricarico,
       articoli: IRRIGAZIONE.articoli.filter(a => !a.gemello && (a.costo !== '' || (!a.inCatalogo && !a.soloCatalogo)))
+        .filter((a, i, tutti) => !ugelloDiTroppo(a, i, tutti))
         .map(a => ({ codice: a.codice, descrizione: a.descrizione, unita: a.unita, costo: a.costo })) }, null, 2));
   } catch (e) {
     avvisa('Non ho potuto salvare il listino dell\'irrigazione: ' + e.message, true);
@@ -10043,7 +10046,9 @@ function articoloIrrigazione(m) {
   if (codice) return IRRIGAZIONE.articoli.find(a => pulisciTesto(a.codice) === codice) || null;
   const nome = pulisciTesto(m.descrizione || m.voce);
   return nome ? IRRIGAZIONE.articoli.find(a => !a.codice && pulisciTesto(a.descrizione) === nome) ||
-    IRRIGAZIONE.articoli.find(a => pulisciTesto(a.descrizione) === nome) || null : null;
+    IRRIGAZIONE.articoli.find(a => pulisciTesto(a.descrizione) === nome) ||
+    // Il progetto chiama l'ugello col suo colore, il listino per serie e modello.
+    IRRIGAZIONE.articoli.find(a => a.nomi && a.nomi.includes(nomeUgello(nome))) || null : null;
 }
 
 // Un prezzo scritto come capita sui listini: «12,40», «1.234,50», «€ 3,2».
@@ -10112,6 +10117,31 @@ function segnaIrrigazioneDaSalvare() {
 // Un codice, un prezzo: gli ugelli di una serie venduta con un codice solo cambiano insieme.
 const stessoCodiceIrrigazione = a => a.codice
   ? IRRIGAZIONE.articoli.filter(x => pulisciTesto(x.codice) === pulisciTesto(a.codice)) : [a];
+// Due modelli a cui qui si è dato lo stesso codice: nel file il prezzo va una volta.
+const ugelloDiTroppo = (a, i, tutti) => a.ugello && !!a.codice &&
+  tutti.findIndex(x => pulisciTesto(x.codice) === pulisciTesto(a.codice)) !== i;
+
+function mostraCostoIrrigazione(x, anchePrezzo) {
+  const i = IRRIGAZIONE.articoli.indexOf(x);
+  const el = document.getElementById('ricaricato-irr-' + i);
+  if (el) el.textContent = formattaEuro(prezzoRicaricatoIrrigazione(x));
+  const campo = anchePrezzo ? document.querySelector('#articoli-irrigazione tr[data-riga="' + i + '"] input.prezzo') : null;
+  if (campo) campo.value = formattaQuantita(x.costo);
+}
+
+// Finito di scrivere il codice di un ugello: se quel codice ha già un prezzo è il suo, e
+// si vede subito invece di scoprirlo dopo il Salva.
+function codiceUgelloScritto(j) {
+  const a = IRRIGAZIONE.articoli[j];
+  if (!a || !a.codice) return;
+  const stessi = stessoCodiceIrrigazione(a);
+  const costo = (stessi.find(x => x !== a && x.costo !== '') || a).costo;
+  stessi.forEach(x => {
+    x.costo = costo;
+    if (costo !== '') x.soloCatalogo = false;
+    mostraCostoIrrigazione(x, true);
+  });
+}
 
 // Codice, nome, unità e categoria vanno anche nel catalogo del tool, al Salva: la
 // riga si segna «toccata», e a una rilettura della cartella il catalogo non la ricopre.
@@ -10122,13 +10152,16 @@ function modificaArticoloIrrigazione(j, campo, valore) {
     stessoCodiceIrrigazione(a).forEach(x => {
       x.costo = prezzoDaListinoFornitore(valore);
       if (x.costo !== '') x.soloCatalogo = false;
-      const i = IRRIGAZIONE.articoli.indexOf(x);
-      const el = document.getElementById('ricaricato-irr-' + i);
-      if (el) el.textContent = formattaEuro(prezzoRicaricatoIrrigazione(x));
-      const campo = x === a ? null : document.querySelector('#articoli-irrigazione tr[data-riga="' + i + '"] input.prezzo');
-      if (campo) campo.value = formattaQuantita(x.costo);
+      mostraCostoIrrigazione(x, x !== a);
     });
   } else {
+    if (a.ugello && !a.toccato) {
+      // Lascia il codice che divideva con altri: il prezzo resta anche a loro.
+      const altro = stessoCodiceIrrigazione(a).find(x => x !== a);
+      if (altro && !a.gemello) Object.assign(altro, { gemello: false, soloCatalogo: altro.costo === '' });
+      a.gemello = false;
+      a.soloCatalogo = a.costo === '';
+    }
     a[campo] = campo === 'daCompletare' ? !!valore : valore;
     a.toccato = true;
     if (campo === 'categoria') {
@@ -10281,35 +10314,53 @@ const testoMaterialiIrrigazione = lista => 'Codice;Descrizione;Unità;Per;Ogni;Q
   [m.codice, m.descrizione, m.unita, m.per, m.per ? m.ogni : '', m.per ? String(m.quanti).replace('.', ',') : '',
     m.categoria || ''].join(';')).join('\n');
 
-// Gli ugelli del tool, tutti: col nome con cui li manda al preventivo, «Ugello Hunter
-// Rotator MP2000 Nero». Si elencavano solo quelli col codice, e dal telefono ne
-// mancavano quasi tutti. Nel catalogo lo stesso ugello ha una riga per ogni arco e
-// pressione: qui è uno solo, e una riga col codice vale anche per quelle senza.
-// Più ugelli con lo stesso codice restano più ugelli: per un giorno ne è rimasto uno per
+// Gli ugelli del tool, tutti, ma per **serie e modello**: colore, arco, pressione e
+// gittata servono a chi progetta, e in ufficio facevano solo confusione — tre righe
+// «MP2000» per un articolo che si compra con un codice. Il codice è del modello: scritto
+// su una riga sola del catalogo vale per tutte. Se a un modello ne sono stati dati di
+// diversi restano divisi, perché sono due prezzi, e sul telefono, dove il codice non si
+// legge, li distingue l'arco. I `nomi` sono quelli col colore: così lo chiama il
+// progetto, e così era scritto nei listini di prima.
+// Più modelli con lo stesso codice restano più ugelli: per un giorno ne è rimasto uno per
 // codice, il primo, e in listino e sul telefono mancavano tutti gli altri della serie.
 // Una riga a portata zero è l'ala gocciolante (`senzaPortata()` nel tool): non è un
 // ugello, si compra a metri e sta fra i tubi.
+const celleCatalogo = riga => riga.split(riga.includes('\t') ? '\t' : ';').map(x => x.trim());
+// Le righe che il tool legge: l'intestazione non ha una portata.
+const eRigaUgello = c => c.length >= 7 && !!(numeroIrrigazione(c[6]) || /^0+([.,]0+)?$/.test(c[6]));
+const modelloUgello = c => pulisciTesto(c[0]) + '|' + pulisciTesto(c[1]);
 function ugelliCatalogoIrrigazione(testo) {
-  const visti = new Map();
-  String(testo || '').split(/\r?\n/).forEach(riga => {
-    const c = riga.split(riga.includes('\t') ? '\t' : ';').map(x => x.trim());
-    const portata = numeroIrrigazione(c[6]);
-    // Le righe che il tool legge: l'intestazione non ha una portata.
-    if (c.length < 7 || (!portata && !/^0+([.,]0+)?$/.test(c[6]))) return;
-    const colore = c[2] && !c[1].toLowerCase().includes(c[2].toLowerCase()) ? ' ' + c[2] : '';
-    const nome = (c[0] + ' ' + c[1] + colore).trim();
-    const codice = c[7] || '';
-    const k = codice.toLowerCase() + '|' + nome.toLowerCase();
-    if (nome && !visti.has(k)) visti.set(k, { codice, nome, arco: c[3], ala: !portata });
+  const modelli = new Map();
+  String(testo || '').split(/\r?\n/).map(celleCatalogo).filter(eRigaUgello).forEach(c => {
+    const nome = (c[0] + ' ' + c[1]).trim(), codice = c[7] || '';
+    if (!nome) return;
+    const k = modelloUgello(c);
+    if (!modelli.has(k)) modelli.set(k, { nome, ala: !numeroIrrigazione(c[6]), nomi: new Set([pulisciTesto(nome)]), codici: new Map() });
+    const m = modelli.get(k);
+    m.nomi.add(pulisciTesto(nome + ' ' + c[2]));
+    if (codice && !m.codici.has(codice.toLowerCase())) m.codici.set(codice.toLowerCase(), { codice, arco: c[3] });
   });
-  const tutti = [...visti.values()];
-  const conCodice = nome => tutti.filter(u => u.codice && u.nome.toLowerCase() === nome.toLowerCase()).length;
-  return tutti.filter(u => u.codice || !conCodice(u.nome)).map(u => ({
-    codice: u.codice, descrizione: (u.ala ? '' : 'Ugello ') + u.nome, unita: u.ala ? 'm' : 'n', ala: u.ala,
-    // Due codici con lo stesso nome sul telefono, dove il codice non si legge, li
-    // distingue l'arco.
-    nomeTelefono: u.nome + (conCodice(u.nome) > 1 && u.arco ? ' ' + u.arco : ''),
-  }));
+  return [...modelli].flatMap(([modello, m]) => (m.codici.size ? [...m.codici.values()] : [{ codice: '', arco: '' }]).map(x => ({
+    codice: x.codice, descrizione: m.nome, unita: m.ala ? 'm' : 'n', ala: m.ala, modello, nomi: [...m.nomi],
+    nomeTelefono: m.nome + (m.codici.size > 1 && x.arco ? ' ' + x.arco : ''),
+  })));
+}
+
+// Il codice scritto in Listino va su tutte le righe del modello: nel tool ne ha una per
+// ogni arco e pressione, e lì si scriverebbe dieci volte. Con più codici nello stesso
+// modello cambiano solo le righe che avevano quello.
+function codiceNelCatalogoUgelli(testo, a) {
+  const righe = String(testo || '').split(/\r?\n/);
+  const sue = righe.map(celleCatalogo).filter(c => eRigaUgello(c) && modelloUgello(c) === a.modello);
+  const piu = new Set(sue.map(c => (c[7] || '').toLowerCase()).filter(Boolean)).size > 1;
+  return righe.map(riga => {
+    const c = celleCatalogo(riga);
+    if (!eRigaUgello(c) || modelloUgello(c) !== a.modello) return riga;
+    if (piu && (c[7] || '').toLowerCase() !== a.codiceLetto.toLowerCase()) return riga;
+    while (c.length < 8) c.push('');
+    c[7] = String(a.codice || '').replace(/[;\t]/g, ' ').trim();
+    return c.join(riga.includes('\t') ? '\t' : ';');
+  }).join('\n');
 }
 
 function leggiCatalogoIrrigazione(testo) {
@@ -10368,18 +10419,19 @@ window.addEventListener('focus', () => rinfrescaCatalogoIrrigazione());
 // già prendono la categoria, gli altri arrivano senza prezzo, da completare. Una riga
 // toccata qui e non ancora salvata resta com'è.
 function unisciCatalogoIrrigazione() {
-  IRRIGAZIONE.articoli = IRRIGAZIONE.articoli.filter(a => !a.gemello && (!a.soloCatalogo || a.toccato));
+  IRRIGAZIONE.articoli = IRRIGAZIONE.articoli.filter(a => a.toccato || (!a.gemello && !a.soloCatalogo))
+    .filter((a, i, tutti) => a.toccato || !ugelloDiTroppo(a, i, tutti));
   IRRIGAZIONE.articoli.forEach(a => {
     if (a.toccato) return;
     Object.assign(a, { categoria: '', categoriaLetta: '', inCatalogo: false, ugello: false, daCompletare: false, regola: '',
-      sotto: '', nomeTelefono: '' });
+      sotto: '', nomeTelefono: '', nomi: null, modello: '', codiceLetto: '' });
     ORIGINE_IRR.delete(a);
   });
   if (!CATALOGO_IRR) return;
   const perChiave = new Map(IRRIGAZIONE.articoli.map(a => [chiaveCatalogoIrr(a), a]));
   // Quello tolto qui, o a cui qui si è cambiato il codice, non torna dal catalogo
   // finché il Salva non l'ha scritto: tornerebbe doppio.
-  const lasciati = new Set(IRR_TOLTI.concat(IRRIGAZIONE.articoli.filter(a => a.toccato).map(a => ORIGINE_IRR.get(a)).filter(Boolean)));
+  const lasciati = new Set(IRR_TOLTI.concat(IRRIGAZIONE.articoli.filter(a => a.toccato && !a.ugello).map(a => ORIGINE_IRR.get(a)).filter(Boolean)));
   const metti = (m, cosa) => {
     const k = chiaveCatalogoIrr(m);
     let a = perChiave.get(k);
@@ -10400,24 +10452,29 @@ function unisciCatalogoIrrigazione() {
   };
   CATALOGO_IRR.materiali.forEach(m => metti(m, { categoria: m.categoria || '', regola: m.per ? 'per ' + m.per : '' }));
   CATALOGO_IRR.ugelli.forEach(u => {
-    const k = chiaveCatalogoIrr(u), nome = nomeUgello(u.descrizione);
-    // Lo stesso ugello già in tabella senza codice, o a mano senza «Ugello» davanti.
-    const perNome = IRRIGAZIONE.articoli.find(a => !a.gemello && !(u.codice && a.codice) && nomeUgello(a.descrizione) === nome) || null;
-    let a = u.codice ? perChiave.get(k) : perNome;
-    if (u.codice && perNome && !perNome.toccato) {
-      if (!a) {
-        // Prezzato senza codice, che nel tool è arrivato dopo: il suo prezzo lo segue.
-        a = perNome;
-        a.codice = u.codice;
-      } else if (a !== perNome && !perNome.inCatalogo) {
-        if (a.costo === '') Object.assign(a, { costo: perNome.costo, soloCatalogo: false });
-        if (perNome.costo === '' || perNome.costo === a.costo) IRRIGAZIONE.articoli.splice(IRRIGAZIONE.articoli.indexOf(perNome), 1);
-      }
+    // Uno a cui qui si sta cambiando il codice è già in tabella, com'è stato scritto.
+    if (IRRIGAZIONE.articoli.some(a => a.toccato && a.ugello && a.modello === u.modello &&
+      a.codiceLetto.toLowerCase() === u.codice.toLowerCase())) return;
+    const k = chiaveCatalogoIrr(u), suo = a => u.nomi.includes(nomeUgello(a.descrizione));
+    // Lo stesso ugello già in tabella senza codice, col colore o con «Ugello» davanti:
+    // erano righe diverse, e adesso sono una. Un prezzo diverso non si butta: resta la sua riga.
+    const perNome = IRRIGAZIONE.articoli.filter(a => !a.gemello && !a.toccato && !a.inCatalogo && !(u.codice && a.codice) && suo(a));
+    let a = u.codice ? perChiave.get(k) : perNome.find(x => x.costo !== '') || perNome[0] ||
+      IRRIGAZIONE.articoli.find(x => x.inCatalogo && !x.ugello && !x.toccato && suo(x));
+    if (!a && perNome.length) {
+      // Prezzato senza codice, che nel tool è arrivato dopo: il suo prezzo lo segue.
+      a = perNome.find(x => x.costo !== '') || perNome[0];
+      a.codice = u.codice;
     }
+    perNome.filter(x => x !== a && !x.codice).forEach(x => {
+      if (a.costo === '' && x.costo !== '') Object.assign(a, { costo: x.costo, soloCatalogo: false });
+      if (x.costo === '' || x.costo === a.costo) IRRIGAZIONE.articoli.splice(IRRIGAZIONE.articoli.indexOf(x), 1);
+    });
     // L'ala scritta anche fra i materiali è quella: lì ha la sua categoria, e si corregge.
     if (u.ala && a && a.inCatalogo && !a.ugello) return;
-    const cosa = { categoria: u.ala ? 'Tubi' : 'Irrigatori', ugello: true, sotto: u.ala ? '' : 'Ugelli', nomeTelefono: u.nomeTelefono };
-    if (a && a.inCatalogo && nomeUgello(a.descrizione) !== nome) {
+    const cosa = { categoria: u.ala ? 'Tubi' : 'Irrigatori', ugello: true, sotto: u.ala ? '' : 'Ugelli', nomeTelefono: u.nomeTelefono,
+      nomi: u.nomi, modello: u.modello, codiceLetto: u.codice };
+    if (a && a.inCatalogo && !suo(a)) {
       // Un codice solo per più ugelli: il fornitore li vende a serie, in una rastrelliera.
       // Restano ugelli diversi, ognuno con la sua riga, ma un codice è un prezzo: la
       // riga gemella lo prende dalla prima, e nel file del listino non ci va.
@@ -10437,7 +10494,8 @@ function unisciCatalogoIrrigazione() {
 // il tool all'apertura chiede serie, arco, raggio e portata.
 async function scriviNelCatalogoIrrigazione() {
   const toccati = IRRIGAZIONE.articoli.filter(a => a.toccato && !a.ugello);
-  if (!toccati.length && !IRR_TOLTI.length) return true;
+  const codiciUgelli = IRRIGAZIONE.articoli.filter(a => a.toccato && a.ugello);
+  if (!toccati.length && !codiciUgelli.length && !IRR_TOLTI.length) return true;
   if (NON_LETTI.has(FILE_CATALOGO_IRRIGAZIONE)) {
     avvisa(FILE_CATALOGO_IRRIGAZIONE + ' non si legge: le categorie e i pezzi nuovi non sono andati nel catalogo del tool', true);
     return false;
@@ -10485,11 +10543,12 @@ async function scriviNelCatalogoIrrigazione() {
       materiali.forEach(m => { if (suo(m)) Object.assign(m, nuovo, { categoria: '' }); });
     }
   });
+  const ugelli = codiciUgelli.reduce(codiceNelCatalogoUgelli, d.ugelli);
   // Niente di cambiato, niente da scrivere: un file riscritto uguale, con l'ora
   // nuova, il tool lo leggerebbe come cambiato da un altro mentre ci lavora.
-  const uguale = testoMaterialiIrrigazione(materiali) === testoMaterialiIrrigazione(materialiCatalogoIrrigazione(d.materiali)) &&
+  const uguale = ugelli === d.ugelli && testoMaterialiIrrigazione(materiali) === testoMaterialiIrrigazione(materialiCatalogoIrrigazione(d.materiali)) &&
     JSON.stringify(daCompletare) === JSON.stringify(Array.isArray(d.daCompletare) ? d.daCompletare : []);
-  const scritto = uguale ? d : { ...d, aggiornato: new Date().toISOString(), materiali: testoMaterialiIrrigazione(materiali), daCompletare };
+  const scritto = uguale ? d : { ...d, aggiornato: new Date().toISOString(), ugelli, materiali: testoMaterialiIrrigazione(materiali), daCompletare };
   if (!uguale) {
     try {
       await scriviTesto(CARTELLA, FILE_CATALOGO_IRRIGAZIONE, JSON.stringify(scritto, null, 1));
@@ -10534,9 +10593,9 @@ function sezioneListinoIrrigazione() {
   if (CATALOGO_IRR) {
     const quando = new Date(CATALOGO_IRR.doc.aggiornato);
     html += '<p class="meta" id="catalogo-arrivato">Dal catalogo nella cartella: <strong>' + CATALOGO_IRR.ugelli.filter(u => !u.ala).length +
-      ' ugelli</strong> e ' + new Set(CATALOGO_IRR.materiali.map(chiaveCatalogoIrr)).size + ' altri pezzi' +
+      ' modelli di ugelli</strong> e ' + new Set(CATALOGO_IRR.materiali.map(chiaveCatalogoIrr)).size + ' altri pezzi' +
       (isNaN(quando) ? '' : ', aggiornato il ' + quando.toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })) +
-      '. Se nel tool ne vedi di più, controlla che lì in alto dica che il catalogo è quello della cartella.</p>';
+      '. Se ne manca qualcuno, controlla che nel tool, in alto, dica che il catalogo è quello della cartella.</p>';
   }
   html += '<div id="irrigazione-da-salvare" class="avvertenza" style="display:' + (IRRIGAZIONE_DA_SALVARE ? 'block' : 'none') + '">' +
     'Ci sono modifiche non ancora scritte su file. Restano qui finché premi Salva.</div>';
@@ -10571,9 +10630,11 @@ function sezioneListinoIrrigazione() {
         'aria-label="prezzo d\'acquisto"></td>' +
       '<td class="num" id="ricaricato-irr-' + j + '">' + formattaEuro(prezzoRicaricatoIrrigazione(a)) + '</td>';
     if (a.ugello) {
-      // Un ugello si cambia nel tool: è una riga della distinta, con portata e arco.
-      html += '<td>' + perValore(a.codice) + '</td><td>' + perValore(a.descrizione) +
-        '<div class="meta">' + (a.sotto ? 'ugello: ' : '') + 'si cambia nel tool</div></td><td>' + perValore(a.unita) + '</td><td>' +
+      // Serie e modello vengono dal tool; il codice si scrive anche qui, una volta per modello.
+      html += '<td><input type="text" style="width:130px" value="' + perValore(a.codice) + '" ' +
+        'oninput="modificaArticoloIrrigazione(' + j + ', \'codice\', this.value)" onchange="codiceUgelloScritto(' + j + ')" ' +
+        'aria-label="codice"></td><td>' + perValore(a.descrizione) +
+        '<div class="meta">' + (a.sotto ? 'ugello del tool' : 'dal tool') + '</div></td><td>' + perValore(a.unita) + '</td><td>' +
         perValore(a.categoria) + '</td>' + prezzi + '<td></td></tr>';
       return;
     }
