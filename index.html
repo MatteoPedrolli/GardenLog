@@ -553,6 +553,7 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
 .categorie-pezzi { display: flex; flex-wrap: wrap; gap: 8px; }
 .categorie-pezzi button { border: 1px solid var(--velo); background: var(--white); color: var(--inchiostro-tenue);
   border-radius: 999px; padding: 9px 14px; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.categorie-pezzi.sotto { margin-top: 10px; padding-left: 12px; border-left: 3px solid var(--velo); }
 .categorie-pezzi button[aria-pressed=true] { background: var(--inchiostro-tenue); border-color: var(--inchiostro-tenue); color: var(--white); }
 #f-cerca-pezzi { margin: 10px 0 2px; }
 .pezzo-scelta { display: flex; align-items: center; gap: 10px; padding: 11px 2px; border-bottom: 1px solid var(--border); cursor: pointer; }
@@ -2669,7 +2670,7 @@ function righeLibereSettore(s) {
     const i = pendingOperazioni.indexOf(o);
     // Un pezzo del catalogo ha già nome e unità: resta da scrivere quanti.
     if (o.Pezzo) return `<div class="op-dett riga-settore riga-pezzo" data-op="${perValore(o.OperazioneID)}">
-      <span class="pezzo-nome">${perValore(o.Tipo_operazione)}${o.Codice ? `<small>${perValore(o.Codice)}</small>` : ''}</span>
+      <span class="pezzo-nome">${perValore(o.Tipo_operazione)}</span>
       <input type="text" inputmode="decimal" placeholder="0" value="${perValore(formattaQuantita(o.Quantita))}" oninput="modificaOperazione(${i}, 'Quantita', this.value.replace(',', '.'))" aria-label="quanti">
       <span class="unita">${perValore(o.Unita)}</span>
       <button type="button" class="via" onclick="togliOperazione(${i})" title="Togli">✕</button>
@@ -2693,8 +2694,10 @@ function righeLibereSettore(s) {
 // catalogo — la categoria, poi il pezzo, poi quanti — e il pezzo viaggia col suo
 // codice: il conto trova il prezzo da sé, già ricaricato. L'elenco lo scrive
 // l'ufficio e qui se ne tiene una copia (`DB.pezzi`), perché in giardino il campo
-// spesso non c'è. La riga a mano resta, per quello che nel catalogo non c'è.
+// spesso non c'è. La riga a mano resta, per quello che nel catalogo non c'è. Il codice
+// qui non si legge: serve in ufficio, e in giardino era solo una riga in più.
 let categoriaPezzi = '';
+let sottoPezzi = '';      // la sottocategoria aperta: gli ugelli, dentro Irrigatori
 let ricercaPezzi = '';
 let pezziInCorso = false;
 let pezziScaricatiA = 0;
@@ -2717,19 +2720,25 @@ function categoriePezzi() {
 function rigaPezzo(p, dove) {
   const gia = pezzoScelto(p);
   return `<div class="pezzo-scelta${gia ? ' gia' : ''}" onclick="scegliPezzo('${perOnclick(chiavePezzo(p))}')">
-      <span class="pezzo-nome">${perValore(p.nome)}${p.codice || dove ? `<small>${perValore([p.codice, dove].filter(Boolean).join(' · '))}</small>` : ''}</span>
+      <span class="pezzo-nome">${perValore(p.nome)}${dove ? `<small>${perValore(dove)}</small>` : ''}</span>
       <span class="piu">${gia ? '✓ messo' : '＋'}</span>
     </div>`;
 }
 
+const pezziDellaCategoria = () => (DB.pezzi?.pezzi || []).filter(p => (p.categoria || SENZA_CATEGORIA) === categoriaPezzi);
+
 function elencoPezzi() {
   const q = perCercare(ricercaPezzi);
-  const tutti = (DB.pezzi?.pezzi || []).filter(p => (p.categoria || SENZA_CATEGORIA) === categoriaPezzi &&
-    (!q || perCercare(p.nome + ' ' + p.codice).includes(q)))
+  // Nella categoria i pezzi di una sottocategoria non si mescolano agli altri, ma chi
+  // scrive il nome li trova anche da lì.
+  const tutti = pezziDellaCategoria().filter(p => (sottoPezzi ? p.sotto === sottoPezzi : q || !p.sotto) &&
+    (!q || perCercare(p.nome).includes(q)))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'it', { numeric: true }));
-  if (!tutti.length) return '<div class="dati-nota">Nessun pezzo con quel nome o codice. Scrivilo con «+ Una riga».</div>';
-  return tutti.slice(0, PEZZI_A_VISTA).map(p => rigaPezzo(p)).join('') +
-    (tutti.length > PEZZI_A_VISTA ? `<div class="dati-nota">Altri ${tutti.length - PEZZI_A_VISTA}: scrivi parte del nome o del codice.</div>` : '');
+  if (!tutti.length) return q ? '<div class="dati-nota">Nessun pezzo con quel nome. Scrivilo con «+ Una riga».</div>' : '';
+  // La sottocategoria si è aperta per vederli tutti; il listino intero no.
+  const quanti = sottoPezzi ? tutti.length : PEZZI_A_VISTA;
+  return tutti.slice(0, quanti).map(p => rigaPezzo(p)).join('') +
+    (tutti.length > quanti ? `<div class="dati-nota">Altri ${tutti.length - quanti}: scrivi parte del nome.</div>` : '');
 }
 
 function sceltaPezzi() {
@@ -2743,11 +2752,15 @@ function sceltaPezzi() {
     return `<div class="dati-nota">I pezzi del catalogo non ci sono: ${perValore(perche)}. Intanto scrivili a mano.</div>`;
   }
   if (!categorie.includes(categoriaPezzi)) categoriaPezzi = '';
-  const quanti = DB.pezzi.pezzi.filter(p => (p.categoria || SENZA_CATEGORIA) === categoriaPezzi).length;
+  const quanti = pezziDellaCategoria().length;
+  const sotto = [...new Set(pezziDellaCategoria().map(p => p.sotto).filter(Boolean))];
+  if (!sotto.includes(sottoPezzi)) sottoPezzi = '';
   return `<div class="categorie-pezzi">${categorie.map(c => `<button type="button" aria-pressed="${c === categoriaPezzi}"
       onclick="apriCategoriaPezzi('${perOnclick(c)}')">${perValore(c)}</button>`).join('')}</div>` +
+    (sotto.length ? `<div class="categorie-pezzi sotto">${sotto.map(c => `<button type="button" aria-pressed="${c === sottoPezzi}"
+      onclick="apriSottoPezzi('${perOnclick(c)}')">${perValore(c)}</button>`).join('')}</div>` : '') +
     (categoriaPezzi
-      ? (quanti > 8 ? `<input type="text" class="form-control" id="f-cerca-pezzi" placeholder="Cerca per nome o codice"
+      ? (quanti > 8 ? `<input type="text" class="form-control" id="f-cerca-pezzi" placeholder="Cerca per nome"
           value="${perValore(ricercaPezzi)}" oninput="cercaPezzi(this.value)">` : '') + `<div id="elenco-pezzi">${elencoPezzi()}</div>`
       : '');
 }
@@ -2760,6 +2773,12 @@ function renderSceltaPezzi() {
 
 function apriCategoriaPezzi(c) {
   categoriaPezzi = categoriaPezzi === c ? '' : c;
+  sottoPezzi = ricercaPezzi = '';
+  renderSceltaPezzi();
+}
+
+function apriSottoPezzi(c) {
+  sottoPezzi = sottoPezzi === c ? '' : c;
   ricercaPezzi = '';
   renderSceltaPezzi();
 }
@@ -2849,7 +2868,7 @@ function renderOperazioni() {
       settori.filter(s => tipiDelSettore(s).some(x => x.TipoID === t.TipoID)).map(s => ({ t, s })));
     // E fra i pezzi dell'irrigazione: chi cerca «giunto» lo cerca qui.
     const conPezzi = settori.find(haPezzi);
-    const pezzi = conPezzi ? (DB.pezzi?.pezzi || []).filter(p => perCercare(p.nome + ' ' + p.codice).includes(q)).slice(0, 12) : [];
+    const pezzi = conPezzi ? (DB.pezzi?.pezzi || []).filter(p => perCercare(p.nome).includes(q)).slice(0, 12) : [];
     el.innerHTML = trovati.length || pezzi.length
       ? trovati.map(({ t, s }) => rigaOperazione(t, s.SettoreID, s.Nome)).join('') +
         pezzi.map(p => rigaPezzo(p, conPezzi.Nome)).join('')
@@ -2980,7 +2999,7 @@ function openNuovaVisita() {
   pendingFasce = [fasciaProposta('')];
   editVisitaID = null;
   settoreAperto = '';
-  categoriaPezzi = ricercaPezzi = '';
+  categoriaPezzi = sottoPezzi = ricercaPezzi = '';
   ricercaOperazioni = '';
   oreEreditate = '';
   document.getElementById('drawer-visita-titolo').textContent = 'Nuova Visita';
@@ -3008,7 +3027,7 @@ function openModificaVisita(vid) {
   pendingOperazioni = DB.operazioni.filter(o => o.VisitaID == vid).map(o => ({ ...o }));
   ricercaOperazioni = '';
   document.getElementById('f-op-cerca').value = '';
-  categoriaPezzi = ricercaPezzi = '';
+  categoriaPezzi = sottoPezzi = ricercaPezzi = '';
   settoreAperto = settoreDaAprire();
   pendingFasce = (v.Fasce || []).map(f => ({ ...f, proposta: false }));
   oreEreditate = pendingFasce.length ? '' : (v.Ore_Visita || '');

@@ -1789,7 +1789,16 @@ function materialeTubo(tipo){
   const scelto = mappa.materialeTubi[tipo];
   return (scelto && materialiCatalogo.find(m => chiaveMateriale(m) === scelto)) ||
     materialiCatalogo.find(m => !m.per && CERCA_TUBO[tipo].test(m.descrizione)) ||
+    (tipo === 'ala' && alaDelCatalogo()) ||
     {codice: '', descrizione: {principale: 'Tubo linea principale', settore: 'Tubo linee dei settori', ala: 'Ala gocciolante'}[tipo], unita: 'm'};
+}
+// L'ala sta nel catalogo ugelli, e il listino dell'ufficio la prende da lì: col nome
+// scritto uguale (`ugelliCatalogoIrrigazione()`), o il suo prezzo non si trova.
+function alaDelCatalogo(){
+  const voci = catalog.filter(x => x.serie === SERIE_ALA), x = voci.find(v => v.codice) || voci[0];
+  if (!x) return null;
+  const colore = x.colore && !x.modello.toLowerCase().includes(x.colore.toLowerCase()) ? ' ' + x.colore : '';
+  return {codice: x.codice || '', descrizione: (x.serie + ' ' + x.modello + colore).trim(), unita: 'm'};
 }
 function materialiDaiTubi(metti){
   const m = metriTubi();
@@ -2230,7 +2239,7 @@ function disegnaConti(){
   const scelta = tipo => { const ora = materialeTubo(tipo), k = chiaveMateriale(ora);
     const tubi = materialiCatalogo.filter(x => x.unita.toLowerCase() === 'm');
     return `<div class="largo"><label for="mat-${tipo}">${TIPI_TUBO[tipo]}: ${fmt(m[tipo])} m</label><select id="mat-${tipo}" data-materiale="${tipo}">
-      ${tubi.some(x => chiaveMateriale(x) === k) ? '' : `<option value="">${esc(ora.descrizione)} (non è nel catalogo)</option>`}
+      ${tubi.some(x => chiaveMateriale(x) === k) ? '' : `<option value="">${esc(ora.descrizione)}</option>`}
       ${tubi.map(x => `<option value="${esc(chiaveMateriale(x))}"${chiaveMateriale(x) === k ? ' selected' : ''}>${esc(x.descrizione)}</option>`).join('')}</select></div>`; };
   $('mappaConti').innerHTML = `<h3>${plurale(mappa.irrigatori.length, 'irrigatore', 'irrigatori')} · ${plurale(chiavi.length, 'settore', 'settori')}</h3>` +
     (chiavi.length ? `<table><thead><tr><th>Settore</th><th class="r">Irrig.</th><th class="r">l/min</th><th class="r">Tubo</th></tr></thead><tbody>${chiavi.map(s =>

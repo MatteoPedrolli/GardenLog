@@ -1396,8 +1396,14 @@ catalogo del tool, i prezzi dell'ufficio —, ma «per inserire un giunto non se
 pagine»: un pezzo nuovo si scrive qui, e con una categoria va **anche nel catalogo del
 tool**. I pezzi del catalogo entrano nella tabella da soli (`unisciCatalogoIrrigazione()`):
 nome, unità e regola da lì; quelli senza prezzo arrivano vuoti, da completare, e **nel listino
-non si scrivono** finché non ne hanno uno — tornano dal catalogo. Gli ugelli col codice ci
-sono come Irrigatori, e si cambiano solo nel tool: sono righe della distinta.
+non si scrivono** finché non ne hanno uno — tornano dal catalogo. Gli **ugelli ci
+sono tutti**, anche senza codice (`ugelliCatalogoIrrigazione()`), come Irrigatori, e si
+cambiano solo nel tool: sono righe della distinta. Si elencavano solo quelli col codice, e il
+listino sembrava avere solo i pezzi dell'ultimo preventivo. Lo stesso ugello nel catalogo ha una
+riga per ogni arco e pressione, e qui è uno; prezzato senza codice, il prezzo lo segue quando nel
+tool il codice arriva. L'**ala gocciolante** (portata zero) non è un ugello: Tubi, a metri. Il
+tool sta in un'altra scheda, e tornando sull'ufficio si rilegge il solo catalogo
+(`rinfrescaCatalogoIrrigazione()`), non mentre si sta scrivendo nella tabella.
 
 **Il catalogo non si riscrive intero dall'ufficio** (`scriviNelCatalogoIrrigazione()`): al Salva
 si rilegge e si cambiano solo le righe toccate qui (`toccato`), per chiave (il codice, o il nome),
@@ -1424,7 +1430,10 @@ a mano resta, per quello che nel catalogo non c'è. Un pezzo è un'operazione se
 quelle, con `Pezzo` e `Codice`; nel rapportino viaggia con `pezzo: true` e `codice`, sulla riga e
 sull'operazione, senza alzare `VERSIONE_RAPPORTINO`. **Senza quantità ferma il salvataggio**: non
 arriverebbe nel conto, e non se ne accorgerebbe nessuno. Nello storico i pezzi sono un'etichetta
-sola, come le piante.
+sola, come le piante. **Il codice sul telefono non si legge**: in giardino non dice niente, viaggia e
+basta. In **Irrigatori** gli ugelli hanno una **sottocategoria** (`sotto: 'Ugelli'` nel file dei
+pezzi, senza alzare `VERSIONE_PEZZI`), che c'è solo lì: aperta li mostra tutti, senza «Ugello»
+davanti (`nomeTelefono`); due codici con lo stesso nome li distingue l'arco.
 
 **L'elenco lo scrive l'ufficio**, in `pezzi-irrigazione.json` (`aggiornaPezziTelefono()`), a ogni
 rilettura della cartella e al Salva del listino, solo se è cambiato: i pezzi del catalogo col
