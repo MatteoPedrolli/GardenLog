@@ -358,10 +358,12 @@ try {
   await page.evaluate(() => svuotaCoda());
   await page.waitForTimeout(200);
   ok('senza rete il rapportino resta in coda', await page.evaluate(() => DB.coda.length) === 1);
-  await ctx.setOffline(false);
 
-  // il servizio risponde con una pagina HTML: non è una conferma
+  // il servizio risponde con una pagina HTML: non è una conferma. Si decide prima di
+  // rimettere la rete: al suo ritorno l'app svuota la coda da sola, e ogni tanto
+  // arrivava prima lei, con la risposta buona di prima.
   rispostaFinta = 'html';
+  await ctx.setOffline(false);
   await page.evaluate(() => svuotaCoda());
   await page.waitForTimeout(300);
   ok('una risposta che non è una conferma non svuota la coda',
@@ -7414,6 +7416,143 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
   ok('un settore di sola ala gocciolante vuole la sua elettrovalvola, ma l\'ala non è un irrigatore né un ugello',
     ala.valvole && ala.corpi && ala.niente && ala.portata, JSON.stringify(ala));
   ok('i T si contano settore per settore, irrigatori meno uno, anche per una serie sola', ala.t20 && ala.t25, JSON.stringify(ala));
+
+  // ── LA MAPPA: DAL DXF AGLI IRRIGATORI, AI TUBI, AI MATERIALI ──
+  // Il disegno è in centimetri e coi numeri grossi di un rilievo georeferenziato: la
+  // scala deve uscire dalla linea di un metro, non da quello che il file dichiara. Il
+  // giardino è 20 × 10 m; clic e trascinamenti sono quelli veri del mouse.
+  const pagM = await ctxU.newPage();
+  const erroriM = [];
+  pagM.on('pageerror', e => erroriM.push(String(e)));
+  pagM.on('dialog', d => d.accept());
+  await pagM.setViewportSize({ width: 1400, height: 1000 });
+  await pagM.goto(BASE + 'irrigazione/', { waitUntil: 'load' });
+  const giardino = (dx, conScala) => {
+    const X = 660000 + dx, Y = 5110000, e = (...c) => c.join('\n');
+    const linea = (l, a, b, c, d) => e(0, 'LINE', 8, l, 10, X + a, 20, Y + b, 11, X + c, 21, Y + d);
+    return e(0, 'SECTION', 2, 'HEADER', 9, '$INSUNITS', 70, 4, 0, 'ENDSEC',
+      0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'LAYER', 0, 'LAYER', 2, 'Quote', 70, 0, 62, -3, 0, 'ENDTAB', 0, 'ENDSEC',
+      0, 'SECTION', 2, 'BLOCKS', 0, 'BLOCK', 2, 'ALBERO', 10, 0, 20, 0, 0, 'CIRCLE', 8, '0', 10, 0, 20, 0, 40, 50, 0, 'ENDBLK', 0, 'ENDSEC',
+      0, 'SECTION', 2, 'ENTITIES',
+      0, 'LWPOLYLINE', 8, 'Prato', 90, 4, 70, 1, 10, X, 20, Y, 10, X + 2000, 20, Y, 10, X + 2000, 20, Y + 1000, 10, X, 20, Y + 1000,
+      0, 'INSERT', 8, 'Verde', 2, 'ALBERO', 10, X + 1000, 20, Y + 500, 41, 2, 42, 2,
+      linea('Quote', -90000, 0, -80000, 0),
+      ...(conScala ? [linea('SCALA', 100, 100, 200, 100)] : [linea('Muro', 0, 200, 1200, 200)]),
+      0, 'TEXT', 8, 'Verde', 10, X + 300, 20, Y + 300, 40, 40, 1, 'Pozzo %%c80 <b>', 0, 'ENDSEC', 0, 'EOF') + '\n\n\n';
+  };
+  const caricaDXF = async (testo, nome) => pagM.evaluate(([t, n]) => caricaMappa(new File([t], n)), [testo, nome]);
+  await caricaDXF(giardino(0, false), 'giardino.dxf');
+  // Dove sta, in pagina, un punto del giardino detto in metri dall'angolo in alto a sinistra.
+  const dove = (x, y) => pagM.evaluate(([x, y]) => { const r = document.getElementById('tela').getBoundingClientRect();
+    return [r.left + x * 100 * vista.s + vista.x, r.top + y * 100 * vista.s + vista.y]; }, [x, y]);
+  const clicM = async (x, y) => { const [a, b] = await dove(x, y); await pagM.mouse.click(a, b); };
+  const tiraM = async (da, a) => { await pagM.mouse.move(...da); await pagM.mouse.down(); await pagM.mouse.move(...a, { steps: 4 }); await pagM.mouse.up(); };
+  const mappa1 = await pagM.evaluate(() => ({ w: mappa.sfondo.w, h: mappa.sfondo.h, mpu: mappa.mpu, strumento,
+    quote: mappa.sfondo.livelli.find(l => l.nome === 'Quote').spento, albero: mappa.sfondo.livelli.some(l => l.nome === 'Verde' && l.d.length > 100),
+    testo: document.querySelector('#telaSfondo text').textContent, bloccato: document.querySelector('[data-strumento=irrigatore]').disabled }));
+  ok('il DXF si legge: misure, blocchi, testi, e un livello spento in CAD resta spento e fuori dalle misure',
+    mappa1.w === 2000 && mappa1.h === 1000 && mappa1.quote && mappa1.albero && mappa1.testo === 'Pozzo ø80 <b>', JSON.stringify(mappa1));
+  ok('senza scala non si posa niente, e si va dritti a prenderla', mappa1.mpu === 0 && mappa1.strumento === 'scala' && mappa1.bloccato, JSON.stringify(mappa1));
+  // Il muro di 12 m, cliccato un po' storto: i capi si agganciano.
+  await pagM.fill('#mScala', '12,0');
+  await clicM(0.1, 8.08); await clicM(11.93, 7.95);
+  ok('la scala si prende da una linea qualunque di cui si sa la misura, e il clic si aggancia ai capi',
+    await pagM.evaluate(() => Math.abs(mappa.mpu - 0.01) < 1e-9 && strumento === 'irrigatore'), await pagM.textContent('#mappaMsg'));
+  await caricaDXF(giardino(0, true), 'giardino.dxf');
+  ok('una linea di un metro sul livello SCALA la prende da sola, qualunque unità dichiari il file',
+    await pagM.evaluate(() => Math.abs(mappa.mpu - 0.01) < 1e-9 && document.getElementById('mappaMsg').textContent.includes('20 × 10 m')),
+    await pagM.textContent('#mappaMsg'));
+
+  // Quattro MP2000 negli angoli, girati verso il prato tirando il mouse; uno a metà lato, a 180°.
+  await pagM.selectOption('#mSerie', 'Hunter Rotator');
+  await pagM.selectOption('#mModello', 'MP2000');
+  await pagM.selectOption('#mArco', '90°');
+  for (const [x, y, a, b] of [[0, 0, 1, 1], [20, 0, -1, 1], [20, 10, -1, -1], [0, 10, 1, -1]])
+    await tiraM(await dove(x, y), await dove(x + 2 * a, y + 2 * b));
+  await pagM.selectOption('#mArco', '180°');
+  await tiraM(await dove(10, 0), await dove(10, 2));
+  const posati = await pagM.evaluate(() => {
+    const k = vista.s / mappa.mpu, d = document.querySelector('#telaDisegno .getto').getAttribute('d');
+    return { giri: mappa.irrigatori.map(i => i.giro), raggio: Number(/A([\d.]+)/.exec(d)[1]) / k, veli: document.querySelectorAll('#telaDisegno .getto').length,
+      opaco: Number(document.querySelector('#telaDisegno .getto').getAttribute('fill-opacity')),
+      righe: rows.map(r => [r.settore, r.modello, r.arco, r.qta].join(' ')), q: conteggiProgetto().irrigatori };
+  });
+  ok('ogni irrigatore è uno spicchio trasparente largo quanto la gittata del catalogo, girato dove si tira',
+    posati.giri.join() === '45,135,225,315,90' && Math.abs(posati.raggio - 6.1) < .02 && posati.veli === 5 && posati.opaco < .5, JSON.stringify(posati));
+  ok('e la tabella dei settori si compila da sola', posati.righe.join() === '1 MP2000 90° 4,1 MP2000 180° 1' && posati.q === 5, JSON.stringify(posati));
+
+  // L'arco si allarga tirando il pallino: da 180° a 270° cambia l'ugello, 200° no.
+  const tiraFine = async verso => {
+    const m = await pagM.evaluate(() => { const c = document.querySelector('[data-maniglia=fine]').getBoundingClientRect(); return [c.left + 6, c.top + 6]; });
+    const c = await dove(10, 0);
+    await tiraM(m, [c[0] + 90 * Math.cos(verso * Math.PI / 180), c[1] + 90 * Math.sin(verso * Math.PI / 180)]);
+    return pagM.evaluate(() => { const i = mappa.irrigatori[4], f = formaIrr(i); return { gradi: i.gradi, arco: i.arco, colore: f.it.colore, q: f.q,
+      riga: (progettoPerIlPreventivo().settori[0].irrigatori.find(x => x.quantita === 1) || {}).arco }; });
+  };
+  const a200 = await tiraFine(200), a270 = await tiraFine(270);
+  ok('a 200° resta l\'ugello nero, con la portata in proporzione, e l\'angolo vero va nel progetto',
+    a200.gradi === 200 && a200.colore === 'Nero' && a200.q > 2.92 && a200.q < 4.17 && a200.riga === '200°', JSON.stringify(a200));
+  ok('a 270° serve l\'ugello verde', a270.gradi === 270 && a270.colore === 'Verde' && a270.q === 4.17, JSON.stringify(a270));
+  await pagM.click('#mappaAnnulla'); await pagM.click('#mappaAnnulla');
+  ok('«Annulla» torna indietro di un passo alla volta', await pagM.evaluate(() => mappa.irrigatori[4].gradi === 180 && mappa.irrigatori.length === 5));
+
+  // Il rotore: nel catalogo la colonna Arco è la pressione, e l'angolo è libero.
+  const generi = await pagM.evaluate(() => {
+    const rot = { serie: 'Hunter PGP-ADJ', modello: 'Ug. 3 rosso', arco: '3 bar', gradi: 120, giro: 0, x: 0, y: 0 };
+    const str = { serie: 'Hunter Rotator', modello: 'MPSS-530', arco: 'Striscia', gradi: 0, giro: 0, x: 0, y: 0 };
+    const f = formaIrr(rot), s = formaIrr(str), p = (x, y) => ({ x: x * 100, y: y * 100 });
+    return { rotore: f.genere === 'rotore' && f.gradi === 120 && f.q === 4.1 && bagna(rot, f, p(9, 0)) && !bagna(rot, f, p(0, 9)),
+      striscia: s.genere === 'striscia' && Math.abs(s.area - 13.5) < 1e-9 && bagna(str, s, p(1, 4)) && !bagna(str, s, p(2, 0)) && !bagna(str, s, p(-1, 0)) };
+  });
+  ok('il rotore ha l\'angolo libero con la sua portata, e la striscia bagna un rettangolo', generi.rotore && generi.striscia, JSON.stringify(generi));
+
+  // I tubi: la principale dal pozzo, poi una linea del settore 2 per i due di destra.
+  await pagM.click('[data-strumento=tubo]');
+  await pagM.selectOption('#tTipo', 'principale');
+  await clicM(3, 5); await clicM(15, 5); await pagM.keyboard.press('Enter');
+  await pagM.selectOption('#tTipo', 'settore');
+  await pagM.fill('#tSettore', '2'); await pagM.press('#tSettore', 'Tab');
+  await clicM(15, 5); await clicM(20, 5); await clicM(20, 0); await clicM(20, 0);
+  await clicM(20, 5.05); await clicM(20, 10); await pagM.keyboard.press('Enter');
+  const tubi = await pagM.evaluate(() => {
+    const m = progettoPerIlPreventivo(), t = d => m.materiali.find(x => x.descrizione.includes(d)) || {};
+    return { n: mappa.tubi.length, metri: metriTubi(), settori: mappa.irrigatori.map(i => i.settore).join(''), valvole: t('Elettrovalvola').quantita,
+      principale: t('linea principale').quantita, linee: t('linee dei settori').quantita, da: t('linee dei settori').calcolo, conti: document.getElementById('mappaConti').textContent };
+  });
+  ok('i tubi si misurano in metri, linea principale e linee dei settori, e vanno nei materiali',
+    tubi.n === 3 && Math.abs(tubi.metri.principale - 12) < .1 && Math.abs(tubi.metri.settore - 15) < .1 &&
+    tubi.principale >= 12 && tubi.principale <= 13 && tubi.linee >= 15 && tubi.linee <= 16 && /dalla mappa/.test(tubi.da), JSON.stringify(tubi));
+  ok('gli irrigatori collegati prendono il settore della linea, e quelli rimasti fuori si contano',
+    tubi.settori === '12211' && tubi.valvole === 2 && tubi.conti.includes('3 irrigatori non sono collegati'), JSON.stringify(tubi));
+  // Spostato un irrigatore, il suo tubo lo segue.
+  await pagM.click('[data-strumento=scegli]');
+  await tiraM(await dove(20, 0), await dove(20, 2));
+  const segue = await pagM.evaluate(() => metriTubi().settore);
+  ok('spostato un irrigatore, il tubo lo segue e si accorcia', Math.abs(segue - 13) < .1, String(segue));
+
+  // Salvato e riaperto è lo stesso progetto; il disegno corretto e spostato in CAD tiene tutto al suo posto.
+  const [scaricatoM] = await Promise.all([pagM.waitForEvent('download'), pagM.click('#save')]);
+  const testoM = leggiFileI(await scaricatoM.path(), 'utf8');
+  const primaM = await pagM.evaluate(() => JSON.stringify([mappa.irrigatori, mappa.tubi, progettoPerIlPreventivo().materiali]));
+  await pagM.reload({ waitUntil: 'load' });
+  await pagM.setInputFiles('#openFile', { name: 'm.json', mimeType: 'application/json', buffer: Buffer.from(testoM) });
+  await pagM.waitForFunction(() => mappa.irrigatori.length === 5);
+  ok('il progetto con la mappa, salvato e riaperto, torna com\'era, senza righe doppie',
+    await pagM.evaluate(p => JSON.stringify([mappa.irrigatori, mappa.tubi, progettoPerIlPreventivo().materiali]) === p, primaM));
+  ok('e l\'ufficio lo legge come prima', await pagU.evaluate(t => { const p = leggiProgettoIrrigazione(t);
+    return p.settori.length === 2 && p.materiali.some(m => /linee dei settori/.test(m.descrizione)); }, testoM));
+  const x0 = await pagM.evaluate(() => mappa.irrigatori[0].x);
+  await caricaDXF(giardino(0, true).replace('Prato\n90\n4\n70\n1\n10\n660000', 'Prato\n90\n4\n70\n1\n10\n659500'), 'giardino2.dxf');
+  ok('caricato il disegno corretto, gli irrigatori restano dove erano nel giardino',
+    await pagM.evaluate(x => Math.abs(mappa.irrigatori[0].x - x - 500) < 1 && mappa.irrigatori.length === 5, x0));
+  const rifiuti = await pagM.evaluate(async () => { const out = [];
+    for (const [n, t] of [['a.dwg', 'AC1032'], ['b.dxf', 'AC1032xx'], ['c.dxf', 'ciao\nmondo\n']]) { await caricaMappa(new File([t], n)); out.push(document.getElementById('mappaMsg').textContent); }
+    return { out, resta: mappa.sfondo.nome }; });
+  ok('un DWG o un file che non è un disegno si rifiuta dicendolo, e la mappa di prima resta',
+    /DXF/.test(rifiuti.out[0]) && /DWG/.test(rifiuti.out[1]) && /non è un DXF/.test(rifiuti.out[2]) && rifiuti.resta === 'giardino2.dxf', JSON.stringify(rifiuti));
+  ok('nessun errore JavaScript sulla mappa', erroriM.length === 0, erroriM.join(' | '));
+  if (process.env.FOTO_MAPPA) await pagM.screenshot({ path: process.env.FOTO_MAPPA, fullPage: true });
+  await pagM.close();
 
   // ── IL CATALOGO COMUNE, NELLA CARTELLA ──
   // Con due PC in ufficio il catalogo nel browser erano due cataloghi. Adesso sta in

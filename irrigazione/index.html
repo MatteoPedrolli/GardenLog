@@ -80,7 +80,40 @@ section.materiali{grid-column:1/-1}
 .calc{font-size:12px;color:var(--muted)}
 .senza-codice{color:var(--warn);font-size:12px}
 tr.mano td input.q{background:#FBF1DC}
-@media print{.tools,button,details{display:none!important} main{display:block} section{border:none}}
+/* ── La mappa ── */
+section.mappa{grid-column:1/-1}
+.mappa-corpo{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;margin-top:12px}
+@media(max-width:900px){.mappa-corpo{grid-template-columns:1fr}}
+.mappa-corpo[hidden]{display:none}
+#tela{display:block;width:100%;height:68vh;min-height:420px;border:1px solid var(--line);border-radius:4px;background:#fff;touch-action:none;cursor:grab;user-select:none}
+#tela.punta{cursor:crosshair}
+#tela .sfondo path{fill:none;stroke:#7C8A84;stroke-width:1;vector-effect:non-scaling-stroke}
+#tela .sfondo text{fill:#7C8A84}
+#tela .irr{cursor:move}
+#tela .maniglia{fill:#fff;stroke:var(--ink);stroke-width:2;cursor:pointer}
+#tela .tubo{fill:none;stroke-linejoin:round;stroke-linecap:round}
+#tela .presa{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
+#tela .punto{fill:#fff;stroke:var(--ink);stroke-width:1.5;cursor:move}
+#tela .etichetta{font-size:12px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:3px;pointer-events:none}
+.strumenti{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center}
+.strumenti button.acceso{background:var(--water);color:#fff}
+.strumenti button:disabled{opacity:.45;cursor:default}
+.strumenti .stacco{flex:1}
+/* Alto una riga anche vuoto: sparendo il messaggio al primo clic la mappa saltava in su
+   sotto il mouse, e l'irrigatore usciva girato storto. */
+#mappaMsg{min-height:1.4em}
+#mappaStato{min-height:1.4em;margin-top:6px}
+#pannelloMappa h3{margin:0 0 8px;font-size:15px}
+#pannelloMappa .riquadro{border:1px solid var(--line);border-radius:4px;padding:10px 12px;margin-bottom:12px}
+#pannelloMappa .campi{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#pannelloMappa .campi .largo{grid-column:1/-1}
+#pannelloMappa .campi input,#pannelloMappa .campi select{width:100%}
+#pannelloMappa td,#pannelloMappa th{font-size:13px}
+#livelliMappa{max-height:180px;overflow:auto}
+#livelliMappa label{display:flex;gap:6px;align-items:center;color:var(--ink);margin:2px 0;overflow-wrap:anywhere}
+.quadretto{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+tr.da-mappa td{background:#F3F7FA}
+@media print{.tools,.strumenti,#mappaStrumento,#mappaMsg,#mappaStato,button,details{display:none!important} .mappa-corpo{display:block} main{display:block} section{border:none}}
 </style>
 </head>
 <body>
@@ -97,6 +130,49 @@ tr.mano td input.q{background:#FBF1DC}
 </header>
 
 <main>
+  <section class="mappa">
+    <h2>Mappa</h2>
+    <div class="tools" style="align-items:center">
+      <button class="primary" id="mappaApri">Carica la mappa (DXF o immagine)</button>
+      <button id="mappaTogli" hidden>Togli la mappa</button>
+      <button id="mappaSalva" hidden>Salva progetto</button>
+      <span class="small" id="mappaNome">Dal CAD esporta in DXF. Se metti sul livello «SCALA» una linea lunga un metro, la scala si trova da sola.</span>
+      <input type="file" id="mappaFile" accept=".dxf,image/png,image/jpeg,image/webp" hidden>
+    </div>
+    <div class="msg" id="mappaMsg"></div>
+    <div class="mappa-corpo" id="mappaCorpo" hidden>
+      <div>
+        <div class="strumenti" id="strumenti">
+          <button data-strumento="scegli">Seleziona</button>
+          <button data-strumento="scala">1 · Scala</button>
+          <button data-strumento="irrigatore">2 · Irrigatori</button>
+          <button data-strumento="tubo">3 · Tubi</button>
+          <button id="mappaAnnulla" title="Ctrl+Z">↶ Annulla</button>
+          <span class="stacco"></span>
+          <label for="mappaColori" style="margin:0">Colori</label>
+          <select id="mappaColori">
+            <option value="ugello">dell'ugello</option>
+            <option value="settore">del settore</option>
+            <option value="pioggia">quanta acqua cade</option>
+          </select>
+          <button id="mappaMeno" aria-label="Rimpicciolisci">−</button>
+          <button id="mappaPiu" aria-label="Ingrandisci">+</button>
+          <button id="mappaAdatta">Tutta</button>
+        </div>
+        <svg id="tela" xmlns="http://www.w3.org/2000/svg"><g class="sfondo" id="telaSfondo"></g><g id="telaDisegno"></g></svg>
+        <div class="small" id="mappaStato"></div>
+      </div>
+      <div id="pannelloMappa">
+        <div class="riquadro" id="mappaStrumento"></div>
+        <div class="riquadro" id="mappaConti"></div>
+        <details class="riquadro" id="mappaLivelli" hidden style="margin-top:0">
+          <summary>Livelli del disegno</summary>
+          <div id="livelliMappa"></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
   <section>
     <h2>Irrigatori</h2>
     <table>
@@ -166,7 +242,7 @@ tr.mano td input.q{background:#FBF1DC}
   <section class="materiali">
     <h2>Materiali dell'impianto</h2>
     <p class="small">Quello che serve per il preventivo: gli ugelli della distinta, i materiali che escono dalle regole del catalogo
-      (per irrigatore, per settore…) e quello che aggiungi tu — tubi, cavo, centralina, sensore pioggia.
+      (per irrigatore, per settore…) e quello che aggiungi tu — cavo, centralina, sensore pioggia. I metri di tubo arrivano dalla mappa, se li hai tirati lì.
       Una quantità che correggi resta tua anche se cambiano i settori. I prezzi li mette l'ufficio, dal codice del fornitore.</p>
     <table>
       <thead><tr><th>Codice</th><th>Materiale</th><th class="r">Q.tà</th><th>UM</th><th>Da dove</th><th></th></tr></thead>
@@ -417,7 +493,12 @@ const senzaPortata = it => !!it && !(it.q > 0);
 const serieList = () => uniq(catalog.map(x => x.serie));
 const modelli = s => uniq(catalog.filter(x => x.serie === s).map(x => x.modello));
 const archi = (s, m) => uniq(catalog.filter(x => x.serie === s && x.modello === m).map(x => x.arco));
-const item = r => catalog.find(x => x.serie === r.serie && x.modello === r.modello && x.arco === r.arco);
+// Una riga che viene dalla mappa può avere un angolo che il catalogo non ha (120°):
+// l'ugello è quello, la portata è la sua a quell'angolo.
+const item = r => {
+  const it = catalog.find(x => x.serie === r.serie && x.modello === r.modello && x.arco === r.arco);
+  return it && r.gradi ? {...it, arco: r.gradi + '°', q: portataAGradi(r.serie, r.modello, r.gradi)} : it;
+};
 const options = (list, sel) => '<option value="">—</option>' +
   list.map(v => `<option${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
 
@@ -429,10 +510,18 @@ function addRow(settore){
 }
 
 function renderRows(){
+  if (mappa.sfondo) { disegnaMappa(); disegnaConti(); }
   $('rows').innerHTML = rows.map(r => {
     const it = item(r), u = it ? it.q : 0;
     const info = senzaPortata(it) ? 'occupa il settore, non conta nella portata'
       : it ? `${esc(it.colore)} · ${esc(it.raggio)} m · ${esc(it.pressione)} bar` : '';
+    // Le righe della mappa si cambiano sulla mappa: scritte qui, la prima modifica là
+    // le ricoprirebbe.
+    if (r.mappa) return `<tr data-id="${r.id}" class="da-mappa">
+      <td class="num">${r.settore}</td><td>${esc(r.serie)}</td><td>${esc(r.modello)}</td><td>${esc(it ? it.arco : r.arco)}</td>
+      <td class="info">${it ? info : 'non è nel catalogo'}</td><td class="r num">${r.qta}</td>
+      <td class="r num">${u ? fmt(u) : '—'}</td><td class="r num">${u ? fmt(u * r.qta) : '—'}</td>
+      <td class="calc">dalla mappa</td></tr>`;
     return `<tr data-id="${r.id}">
       <td><input class="n" type="number" min="1" data-f="settore" value="${r.settore}"></td>
       <td><select data-f="serie">${options(serieList(), r.serie)}</select></td>
@@ -522,8 +611,10 @@ function renderGittate(){
   const cur = sel.value;
   sel.innerHTML = '<option value="">Tutte le serie</option>' +
     serieList().map(s => `<option${s === cur ? ' selected' : ''}>${esc(s)}</option>`).join('');
-  const inSett = {};
-  rows.forEach(r => { const k = chiave(r); inSett[k] = (inSett[k] || 0) + r.qta; });
+  // Il contatore è per chi disegna in CAD: gli irrigatori della mappa sono già contati,
+  // e non devono sembrare una differenza da spiegare.
+  const inSett = {}, inMappa = {};
+  rows.forEach(r => { const k = chiave(r); inSett[k] = (inSett[k] || 0) + r.qta; if (r.mappa) inMappa[k] = (inMappa[k] || 0) + r.qta; });
   const modelliMap = new Map();
   catalog.forEach(x => {
     if (senzaPortata(x)) return;
@@ -541,7 +632,7 @@ function renderGittate(){
     if (soloUsati && !c && !s) return;
     if (m.serie !== grp) { grp = m.serie; html += `<tr class="grp"><td colspan="4">${esc(grp)}</td></tr>`; }
     const fascia = m.colori.map(n => `<i style="background:${COLORI[n.toLowerCase()] || '#fff'}"></i>`).join('');
-    html += `<tr data-k="${esc(k)}" class="${c !== s ? 'diff' : ''}">
+    html += `<tr data-k="${esc(k)}" class="${c !== s - (inMappa[k] || 0) ? 'diff' : ''}">
       <td>${esc(m.modello)}<span class="fascia" title="${esc(m.colori.join(', '))}">${fascia}</span></td>
       <td class="r num"><b>${m.raggi.map(esc).join(' / ')}</b></td>
       <td class="r"><span class="cnt"><button class="meno" aria-label="Togli uno">−</button>
@@ -992,7 +1083,8 @@ $('save').onclick = () => {
   const data = {...progettoPerIlPreventivo(),
     cliente:$('cliente').value, qdisp:$('qdisp').value, pdisp:$('pdisp').value,
     soglia:$('soglia').value, prove, rows, catalog, conta,
-    statoMateriali, catalogoMateriali: materialiToText()};
+    statoMateriali, catalogoMateriali: materialiToText(), ...(mappa.sfondo ? {mappa} : {})};
+  mappaDaSalvare = false;
   const nome = ($('cliente').value || 'progetto').replace(/[^\w\-]+/g, '_');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], {type:'application/json'}));
@@ -1041,7 +1133,7 @@ $('openFile').onchange = e => {
       uid = Math.max(0, ...rows.map(r => r.id)) + 1;
       $('catText').value = catalogToText(); $('catCount').textContent = catalog.length;
       salvaCatalogo();
-      renderProve(); renderRows();
+      renderProve(); apriMappa(d.mappa);
     } catch { alert('File non riconosciuto: apri un file .json salvato da questo strumento.'); }
   });
   e.target.value = '';
@@ -1229,6 +1321,7 @@ function materialiProposti(){
       : `${fmt(m.quanti)} per ${cosa1}`;
     metti(m, q, `${regola} · ${cosa}`);
   });
+  materialiDaiTubi(metti);
   return [...out.values()];
 }
 
@@ -1329,6 +1422,918 @@ $('matReset').onclick = () => {
   if (!confirm('Ripristinare il catalogo materiali iniziale? I codici scritti andranno persi.')) return;
   applicaMateriali(MATERIALI_BASE, 'applica');
 };
+
+/* ── LA MAPPA ──
+   Gli irrigatori si posavano in CAD, si contavano a mano e si ricopiavano nella
+   tabella; i metri di tubo si misuravano a parte. Qui si carica il disegno, si
+   posano gli irrigatori con la gittata del catalogo e si tirano i tubi, e la
+   tabella, la distinta e i materiali escono da lì.
+
+   Il formato è il DXF perché è testo: ogni CAD lo esporta e si legge senza una
+   libreria. Il DWG è chiuso, e per leggerlo servirebbe un pacchetto.
+
+   Le posizioni stanno nelle unità del disegno e i raggi in metri: li lega solo
+   `mpu`, i metri per unità, che esce dalla linea lunga un metro. Corretta la scala,
+   cambiano i cerchi e i metri di tubo, e niente si sposta. Le unità scritte nel DXF
+   non si usano: spesso dicono millimetri su un disegno fatto in metri.
+
+   Gli irrigatori della mappa diventano righe della tabella (`mappa: true`), rifatte
+   a ogni modifica: portate, distinta, regole e preventivo leggono le righe come
+   prima, e non c'è un secondo conto che possa dire un altro numero. */
+const mappaVuota = () => ({sfondo: null, mpu: 0, irrigatori: [], tubi: [], scorta: 0, materialeTubi: {}});
+let mappa = mappaVuota();
+let vista = {x: 0, y: 0, s: 1};
+let strumento = 'scegli';
+let scelti = new Set();      // irrigatori
+let tuboScelto = 0;
+let inCorso = null;          // il tubo che si sta tirando, o il primo capo della scala
+let trascina = null;
+let cursore = null;
+let storiaMappa = [];
+let mappaDaSalvare = false;
+let prossimo = {settore: 1, serie: '', modello: '', arco: '', gradi: 90, giro: 45};
+let prossimoTubo = {tipo: 'settore', settore: 1};
+let lunghezzaScala = '1';
+
+const COLORI_SETTORI = ['#2F6F9F', '#C8553D', '#3E8E4F', '#8E5BA6', '#C98A1B', '#2A9D9D', '#B0417A', '#6B7A2A', '#4B5FC0', '#8A5A3C'];
+const coloreSettore = n => COLORI_SETTORI[((Number(n) || 1) - 1 + COLORI_SETTORI.length * 100) % COLORI_SETTORI.length];
+const TIPI_TUBO = {principale: 'Linea principale', settore: 'Linea del settore', ala: 'Ala gocciolante'};
+const SERIE_ALA = 'Ala gocciolante';
+const modulo360 = g => ((g % 360) + 360) % 360;
+const RAD = Math.PI / 180;
+
+/* ── Il DXF ── */
+
+// I DXF vecchi non sono in UTF-8: letti così, gli accenti dei livelli si rompono.
+function testoDXF(buffer){
+  try { return new TextDecoder('utf-8', {fatal: true}).decode(buffer); }
+  catch { return new TextDecoder('windows-1252').decode(buffer); }
+}
+
+function leggiDXF(testo){
+  if (/^AC10\d\d/.test(testo)) throw new Error('è un DWG: dal CAD salvalo come DXF');
+  if (testo.startsWith('AutoCAD Binary DXF')) throw new Error('è un DXF binario: dal CAD salvalo come DXF ASCII');
+  const righe = testo.split(/\r\n|\r|\n/);
+  const coppie = [];
+  for (let i = 0; i + 1 < righe.length; i += 2) {
+    const c = parseInt(righe[i], 10);
+    if (isNaN(c)) throw new Error('non è un DXF, o è rovinato alla riga ' + (i + 1));
+    if (c === 0 && righe[i + 1].trim() === 'EOF') break;
+    coppie.push([c, righe[i + 1]]);
+  }
+  // Le entità, una per una, raccolte per sezione; dentro BLOCKS, per blocco.
+  const entita = [], blocchi = {}, livelliCAD = {};
+  let sezione = '', blocco = null, corrente = null;
+  const val = (e, c, d) => { const x = e.dati.find(p => p[0] === c); return x === undefined ? d : x[1].trim(); };
+  const nv = (e, c, d = 0) => { const n = parseFloat(val(e, c)); return isNaN(n) ? d : n; };
+  const tutti = [];
+  coppie.forEach(([c, v]) => {
+    if (c === 0) { corrente = {tipo: v.trim(), dati: []}; tutti.push(corrente); }
+    else if (corrente) corrente.dati.push([c, v]);
+  });
+  tutti.forEach(e => {
+    if (e.tipo === 'SECTION') { sezione = val(e, 2, ''); return; }
+    if (e.tipo === 'ENDSEC') { sezione = ''; return; }
+    if (e.tipo === 'LAYER' && sezione === 'TABLES') {
+      // Spento (colore negativo) o congelato in CAD: resta nascosto anche qui.
+      livelliCAD[val(e, 2, '')] = nv(e, 62, 7) < 0 || (nv(e, 70) & 1) === 1;
+      return;
+    }
+    if (sezione === 'BLOCKS') {
+      if (e.tipo === 'BLOCK') { blocco = {x: nv(e, 10), y: nv(e, 20), entita: []}; blocchi[val(e, 2, '')] = blocco; }
+      else if (e.tipo === 'ENDBLK') blocco = null;
+      else if (blocco) blocco.entita.push(e);
+    }
+    else if (sezione === 'ENTITIES') entita.push(e);
+  });
+
+  const linee = [], testi = [];
+  const per = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  const componi = (m, n) => [m[0]*n[0] + m[2]*n[1], m[1]*n[0] + m[3]*n[1], m[0]*n[2] + m[2]*n[3], m[1]*n[2] + m[3]*n[3],
+    m[0]*n[4] + m[2]*n[5] + m[4], m[1]*n[4] + m[3]*n[5] + m[5]];
+  // Un arco è una spezzata: un pezzo ogni sei gradi, che a schermo non si vede.
+  const arco = (cx, cy, r, da, a) => {
+    const n = Math.max(2, Math.ceil(Math.abs(a - da) / (6 * RAD)));
+    return Array.from({length: n + 1}, (_, i) => { const t = da + (a - da) * i / n; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; });
+  };
+  // Il «bulge» di una polilinea: la tangente di un quarto dell'angolo dell'arco.
+  const conArchi = (v, chiusa) => {
+    const out = [];
+    const n = v.length;
+    for (let i = 0; i < n; i++) {
+      out.push([v[i].x, v[i].y]);
+      const w = v[(i + 1) % n];
+      if (!v[i].b || (i === n - 1 && !chiusa)) continue;
+      const dx = w.x - v[i].x, dy = w.y - v[i].y, d = Math.hypot(dx, dy);
+      if (!d) continue;
+      const ang = 4 * Math.atan(v[i].b), r = d / 2 / Math.sin(ang / 2), h = r * Math.cos(ang / 2);
+      const cx = (v[i].x + w.x) / 2 - dy / d * h, cy = (v[i].y + w.y) / 2 + dx / d * h;
+      const da = Math.atan2(v[i].y - cy, v[i].x - cx);
+      out.push(...arco(cx, cy, Math.abs(r), da, da + ang).slice(1, -1));
+    }
+    if (chiusa && n) out.push([v[0].x, v[0].y]);
+    return out;
+  };
+  const spline = e => {
+    const nodi = [], ctrl = [], fit = [];
+    e.dati.forEach(([c, v]) => { const n = parseFloat(v);
+      if (c === 40) nodi.push(n); else if (c === 10) ctrl.push([n, 0]); else if (c === 20 && ctrl.length) ctrl[ctrl.length - 1][1] = n;
+      else if (c === 11) fit.push([n, 0]); else if (c === 21 && fit.length) fit[fit.length - 1][1] = n; });
+    const g = nv(e, 71, 3);
+    if (ctrl.length <= g || nodi.length < ctrl.length + g + 1) return fit.length ? fit : ctrl;
+    const da = nodi[g], a = nodi[ctrl.length], passi = Math.min(400, ctrl.length * 8);
+    return Array.from({length: passi + 1}, (_, i) => {
+      const t = i === passi ? a : da + (a - da) * i / passi;
+      let k = g; while (k < ctrl.length - 1 && t >= nodi[k + 1]) k++;
+      const d = Array.from({length: g + 1}, (_, j) => ctrl[j + k - g].slice());
+      for (let r = 1; r <= g; r++) for (let j = g; j >= r; j--) {
+        const den = nodi[j + 1 + k - r] - nodi[j + k - g], al = den ? (t - nodi[j + k - g]) / den : 0;
+        d[j] = [(1 - al) * d[j-1][0] + al * d[j][0], (1 - al) * d[j-1][1] + al * d[j][1]];
+      }
+      return d[g];
+    });
+  };
+  const pulisci = t => t.replace(/\\U\+([0-9A-F]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/%%d/gi, '°').replace(/%%c/gi, 'ø').replace(/%%p/gi, '±').replace(/%%[uo]/gi, '')
+    .replace(/\\P/g, ' ').replace(/\\[ACcFfHQTWp][^;\\]*;/g, '').replace(/\\[LlOoKk]/g, '').replace(/[{}]/g, '').trim();
+
+  const percorri = (lista, m, livelloPadre, fondo) => {
+    for (let i = 0; i < lista.length; i++) {
+      const e = lista[i];
+      if (nv(e, 67) === 1) continue;             // spazio carta: cartigli e viste
+      let liv = val(e, 8, '0');
+      if (liv === '0' && livelloPadre) liv = livelloPadre;
+      // Un'entità disegnata «da sotto» (normale −1) ha la x specchiata.
+      const mm = nv(e, 230, 1) < 0 && !['LINE', 'ELLIPSE', 'SPLINE'].includes(e.tipo) ? componi(m, [-1, 0, 0, 1, 0, 0]) : m;
+      const metti = p => { if (p.length > 1) linee.push({livello: liv, punti: p.map(q => per(mm, q[0], q[1]))}); };
+      if (e.tipo === 'LINE') metti([[nv(e, 10), nv(e, 20)], [nv(e, 11), nv(e, 21)]]);
+      else if (e.tipo === 'CIRCLE') metti(arco(nv(e, 10), nv(e, 20), nv(e, 40), 0, 2 * Math.PI));
+      else if (e.tipo === 'ARC') {
+        const da = nv(e, 50) * RAD; let a = nv(e, 51) * RAD; if (a <= da) a += 2 * Math.PI;
+        metti(arco(nv(e, 10), nv(e, 20), nv(e, 40), da, a));
+      }
+      else if (e.tipo === 'ELLIPSE') {
+        const cx = nv(e, 10), cy = nv(e, 20), ax = nv(e, 11), ay = nv(e, 21), k = nv(e, 40, 1) * (nv(e, 230, 1) < 0 ? -1 : 1);
+        const da = nv(e, 41); let a = nv(e, 42, 2 * Math.PI); if (a <= da) a += 2 * Math.PI;
+        metti(arco(0, 0, 1, da, a).map(([c, s]) => [cx + ax * c - ay * k * s, cy + ay * c + ax * k * s]));
+      }
+      else if (e.tipo === 'SPLINE') metti(spline(e));
+      else if (e.tipo === 'LWPOLYLINE') {
+        const v = [];
+        e.dati.forEach(([c, x]) => { const n = parseFloat(x);
+          if (c === 10) v.push({x: n, y: 0, b: 0}); else if (c === 20 && v.length) v[v.length - 1].y = n;
+          else if (c === 42 && v.length) v[v.length - 1].b = n; });
+        metti(conArchi(v, (nv(e, 70) & 1) === 1));
+      }
+      else if (e.tipo === 'POLYLINE') {
+        const v = [];
+        while (i + 1 < lista.length && lista[i + 1].tipo === 'VERTEX') { i++;
+          if (!(nv(lista[i], 70) & 16)) v.push({x: nv(lista[i], 10), y: nv(lista[i], 20), b: nv(lista[i], 42)}); }
+        if (!(nv(e, 70) & 80)) metti(conArchi(v, (nv(e, 70) & 1) === 1));   // non le superfici
+      }
+      else if (e.tipo === 'TEXT' || e.tipo === 'MTEXT') {
+        const t = pulisci(e.dati.filter(p => p[0] === 1 || (p[0] === 3 && e.tipo === 'MTEXT')).map(p => p[1]).join(''));
+        const [x, y] = per(mm, nv(e, 10), nv(e, 20));
+        const scala = Math.sqrt(Math.abs(mm[0] * mm[3] - mm[1] * mm[2]));
+        if (t) testi.push({livello: liv, x, y, h: nv(e, 40, 1) * scala, giro: nv(e, 50) + Math.atan2(mm[1], mm[0]) / RAD,
+          testo: t.slice(0, 200), alto: e.tipo === 'MTEXT' && nv(e, 71, 1) <= 3});
+      }
+      else if (e.tipo === 'INSERT' || e.tipo === 'DIMENSION') {
+        const b = blocchi[val(e, 2, '')];
+        if (!b || fondo > 8) continue;
+        if (e.tipo === 'DIMENSION') { percorri(b.entita, m, liv, fondo + 1); continue; }
+        const a = nv(e, 50) * RAD, sx = nv(e, 41, 1) || 1, sy = nv(e, 42, 1) || 1;
+        const base = componi(mm, [Math.cos(a) * sx, Math.sin(a) * sx, -Math.sin(a) * sy, Math.cos(a) * sy, nv(e, 10), nv(e, 20)]);
+        const col = Math.max(1, nv(e, 70, 1)), rig = Math.max(1, nv(e, 71, 1));
+        for (let c = 0; c < Math.min(col, 200); c++) for (let r = 0; r < Math.min(rig, 200); r++)
+          percorri(b.entita, componi(base, [1, 0, 0, 1, c * nv(e, 44) / sx - b.x, r * nv(e, 45) / sy - b.y]), liv, fondo + 1);
+      }
+    }
+  };
+  percorri(entita, [1, 0, 0, 1, 0, 0], '', 0);
+  return sfondoDaLinee(linee, testi, livelliCAD);
+}
+
+const LIVELLO_SCALA = /^(scala|scala[ _-]?1 ?m|metro)$/i;
+
+// Dalle coordinate del CAD (y in su, magari a sei cifre) a quelle della mappa: si
+// parte da zero e la y scende. L'origine si tiene: caricando il disegno corretto,
+// gli irrigatori già posati restano dove erano rispetto al giardino.
+function sfondoDaLinee(linee, testi, livelliCAD){
+  linee = linee.filter(l => l.punti.every(p => isFinite(p[0]) && isFinite(p[1])));
+  if (!linee.length) throw new Error('nel disegno non ci sono linee da mostrare');
+  const visibili = linee.filter(l => !livelliCAD[l.livello]);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  (visibili.length ? visibili : linee).forEach(l => l.punti.forEach(([x, y]) => {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }));
+  const w = x1 - x0, h = y1 - y0, dec = Math.max(w, h) < 10 ? 5 : 3;
+  const nx = x => +(x - x0).toFixed(dec), ny = y => +(y1 - y).toFixed(dec);
+  const livelli = new Map();
+  linee.forEach(l => {
+    if (!livelli.has(l.livello)) livelli.set(l.livello, []);
+    livelli.get(l.livello).push('M' + l.punti.map(([x, y]) => nx(x) + ' ' + ny(y)).join('L'));
+  });
+  testi.forEach(t => { if (!livelli.has(t.livello)) livelli.set(t.livello, []); });
+  // La linea di un metro, se è l'unica sul suo livello: due non si sa quale sia.
+  const metro = linee.filter(l => LIVELLO_SCALA.test(l.livello.trim()));
+  const lungo = metro.length === 1 && metro[0].punti.length === 2
+    ? Math.hypot(metro[0].punti[0][0] - metro[0].punti[1][0], metro[0].punti[0][1] - metro[0].punti[1][1]) : 0;
+  return {
+    sfondo: {tipo: 'dxf', w, h, x0, y1,
+      livelli: [...livelli].map(([nome, d]) => ({nome, d: d.join(''), spento: !!livelliCAD[nome]})),
+      testi: testi.filter(t => isFinite(t.x) && isFinite(t.y)).map(t => ({livello: t.livello, x: nx(t.x), y: ny(t.y), h: +t.h.toFixed(dec), giro: +t.giro.toFixed(1), testo: t.testo, alto: t.alto}))},
+    unitaMetro: lungo, lineeScala: metro.length,
+  };
+}
+
+// Un'immagine — la foto di una planimetria, una mappa catastale — va bene come
+// sfondo. Si rimpicciolisce: sta dentro il file di progetto.
+async function leggiImmagine(file){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('l\'immagine non si apre')); img.src = url; });
+    const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return {sfondo: {tipo: 'immagine', w: c.width, h: c.height, src: c.toDataURL('image/jpeg', .85)}, unitaMetro: 0, lineeScala: 0};
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function caricaMappa(file){
+  try {
+    if (/\.dwg$/i.test(file.name)) throw new Error('il DWG non si legge: dal CAD salvalo come DXF');
+    if (/\.pdf$/i.test(file.name)) throw new Error('il PDF non si legge: dal CAD esporta in DXF, o salva la pagina come immagine');
+    const letto = file.type.startsWith('image/') ? await leggiImmagine(file) : leggiDXF(testoDXF(await file.arrayBuffer()));
+    ricordaMappa();
+    const prima = mappa.sfondo, nuovo = letto.sfondo;
+    nuovo.nome = file.name;
+    const pieno = mappa.irrigatori.length || mappa.tubi.length;
+    const stessoTipo = prima && prima.tipo === nuovo.tipo;
+    let msg = '';
+    if (prima && stessoTipo && nuovo.tipo === 'dxf') {
+      const dx = prima.x0 - nuovo.x0, dy = nuovo.y1 - prima.y1;
+      [...mappa.irrigatori, ...mappa.tubi.flatMap(t => t.punti)].forEach(p => { p.x += dx; p.y += dy; });
+      prima.livelli.forEach(l => { const q = nuovo.livelli.find(x => x.nome === l.nome); if (q) q.spento = l.spento; });
+      if (pieno) msg = 'Irrigatori e tubi già posati sono rimasti al loro posto. ';
+    }
+    mappa.sfondo = nuovo;
+    if (letto.unitaMetro) { mappa.mpu = 1 / letto.unitaMetro; msg += 'Scala presa dalla linea sul livello SCALA: ' + misuraDisegno() + '.'; }
+    else {
+      if (!(stessoTipo && nuovo.tipo === 'dxf')) mappa.mpu = 0;
+      if (!mappa.mpu) msg += (letto.lineeScala > 1 ? 'Sul livello SCALA c\'è più di una linea, e non so quale sia il metro. ' : '') +
+        'Manca la scala: clicca i due capi della linea lunga un metro.';
+    }
+    scelti.clear(); tuboScelto = 0; inCorso = null;
+    disegnaSfondo(); mostraMappa(); adattaVista();
+    scegliStrumento(mappa.mpu ? 'irrigatore' : 'scala');
+    $('mappaMsg').textContent = msg;
+    sincronizzaMappa();
+  } catch (e) { $('mappaMsg').textContent = 'Mappa non caricata: ' + (e.message || e) + '.'; }
+}
+
+// Il controllo che si fa a occhio: «il giardino è largo 24 metri» dice subito se la
+// linea cliccata era quella sbagliata.
+const misuraDisegno = () => `il disegno misura ${fmt(mappa.sfondo.w * mappa.mpu)} × ${fmt(mappa.sfondo.h * mappa.mpu)} m`;
+
+/* ── Gli ugelli sulla mappa ── */
+
+const gradiVoce = it => { const m = /^\s*(\d+(?:[.,]\d+)?)\s*°/.exec(it.arco); return m ? num(m[1]) : 0; };
+// Tre modi di bagnare: a spicchio con l'arco nel catalogo, la striscia (1,5 x 4,6), e
+// il rotore, dove la colonna Arco è la pressione e l'angolo si regola come si vuole.
+function genereVoce(it){
+  if (!it) return '';
+  if (gradiVoce(it)) return 'arco';
+  return /x/i.test(it.raggio) ? 'striscia' : 'rotore';
+}
+const vociArco = (serie, modello) => catalog.filter(x => x.serie === serie && x.modello === modello && gradiVoce(x))
+  .sort((a, b) => gradiVoce(a) - gradiVoce(b));
+const voceIrr = i => catalog.find(x => x.serie === i.serie && x.modello === i.modello && x.arco === i.arco);
+
+// Un ugello regolabile arriva un po' oltre l'arco scritto — il Bordeaux dei Rotator,
+// a catalogo 180°, si apre fino a 210° — e oltre ci vuole il colore dopo.
+const TOLLERANZA_ARCO = 30;
+function regolaArco(i){
+  const voci = vociArco(i.serie, i.modello);
+  if (!voci.length) { i.gradi = Math.min(360, Math.max(40, i.gradi || 180)); return i; }
+  i.gradi = Math.min(gradiVoce(voci[voci.length - 1]), Math.max(gradiVoce(voci[0]), i.gradi || 90));
+  const giusta = voci.find(v => gradiVoce(v) === i.gradi) || voci.find(v => gradiVoce(v) >= i.gradi - TOLLERANZA_ARCO) || voci[voci.length - 1];
+  i.arco = giusta.arco;
+  return i;
+}
+// La portata a un angolo che il catalogo non ha: in proporzione fra le due voci vicine.
+function portataAGradi(serie, modello, gradi){
+  const v = vociArco(serie, modello);
+  const dopo = v.findIndex(x => gradiVoce(x) >= gradi);
+  if (dopo < 0) return v.length ? v[v.length - 1].q : 0;
+  const b = v[dopo];
+  if (gradiVoce(b) === gradi || dopo === 0) return b.q;
+  const a = v[dopo - 1];
+  return Math.round((a.q + (b.q - a.q) * (gradi - gradiVoce(a)) / (gradiVoce(b) - gradiVoce(a))) * 100) / 100;
+}
+function formaIrr(i){
+  const it = voceIrr(i); if (!it) return null;
+  const g = genereVoce(it), n = String(it.raggio).split(/x/i).map(num);
+  if (g === 'striscia') {
+    const [a, b] = [Math.min(n[0], n[1]), Math.max(n[0], n[1])];
+    // Le strisce d'angolo partono da un capo, sinistro o destro; quella laterale dal mezzo.
+    const lato = /^MPL/i.test(it.modello) ? -1 : /^MPR/i.test(it.modello) ? 1 : 0;
+    return {genere: g, it, fondo: a, lungo: b, da: lato < 0 ? -b : lato > 0 ? 0 : -b / 2, area: a * b, q: it.q, raggio: b};
+  }
+  const r = n[0], gradi = Math.min(360, i.gradi || 360);
+  return {genere: g, it, raggio: r, gradi, area: Math.PI * r * r * gradi / 360,
+    q: g === 'arco' ? portataAGradi(i.serie, i.modello, gradi) : it.q};
+}
+// Millimetri l'ora: i litri al minuto sulla superficie bagnata, come se cadessero uguali.
+const pioggiaIrr = f => f && f.area ? f.q * 60 / f.area : 0;
+function bagna(i, f, p){
+  if (!f) return false;
+  const dx = (p.x - i.x) * mappa.mpu, dy = (p.y - i.y) * mappa.mpu, a = i.giro * RAD;
+  if (f.genere === 'striscia') {
+    const avanti = dx * Math.cos(a) + dy * Math.sin(a), lato = -dx * Math.sin(a) + dy * Math.cos(a);
+    return avanti >= 0 && avanti <= f.fondo && lato >= f.da && lato <= f.da + f.lungo;
+  }
+  if (Math.hypot(dx, dy) > f.raggio) return false;
+  const d = Math.abs(modulo360(Math.atan2(dy, dx) / RAD - i.giro + 180) - 180);
+  return d <= f.gradi / 2;
+}
+
+/* ── I tubi ── */
+
+const irrDi = id => mappa.irrigatori.find(i => i.id === id);
+// Un punto del tubo attaccato a un irrigatore lo segue quando si sposta.
+const doveSta = p => (p.irr && irrDi(p.irr)) || p;
+const lunghezzaPunti = punti => punti.reduce((s, p, k) => {
+  if (!k) return 0;
+  const a = doveSta(punti[k - 1]), b = doveSta(p);
+  return s + Math.hypot(a.x - b.x, a.y - b.y);
+}, 0) * mappa.mpu;
+function metriTubi(){
+  const m = {principale: 0, settore: 0, ala: 0}, perSettore = {};
+  mappa.tubi.forEach(t => {
+    const l = lunghezzaPunti(t.punti);
+    m[t.tipo] += l;
+    if (t.tipo !== 'principale') perSettore[t.settore] = (perSettore[t.settore] || 0) + l;
+  });
+  return {...m, perSettore};
+}
+const collegati = () => new Set(mappa.tubi.filter(t => t.tipo === 'settore').flatMap(t => t.punti.map(p => p.irr).filter(Boolean)));
+
+// Quale articolo del catalogo è quel tubo: quello scelto sul progetto, o quello che il
+// nome dice da sé. Se non c'è, i metri vanno al preventivo lo stesso, con un nome loro.
+const CERCA_TUBO = {principale: /tubo.*principal/i, settore: /tubo.*settor/i, ala: /ala.*gocc/i};
+function materialeTubo(tipo){
+  const scelto = mappa.materialeTubi[tipo];
+  return (scelto && materialiCatalogo.find(m => chiaveMateriale(m) === scelto)) ||
+    materialiCatalogo.find(m => !m.per && CERCA_TUBO[tipo].test(m.descrizione)) ||
+    {codice: '', descrizione: {principale: 'Tubo linea principale', settore: 'Tubo linee dei settori', ala: 'Ala gocciolante'}[tipo], unita: 'm'};
+}
+function materialiDaiTubi(metti){
+  const m = metriTubi();
+  Object.keys(TIPI_TUBO).forEach(tipo => {
+    if (!(m[tipo] > 0)) return;
+    const mat = materialeTubo(tipo);
+    metti({...mat, unita: mat.unita || 'm'}, Math.ceil(m[tipo] * (1 + mappa.scorta / 100) - 1e-9),
+      `dalla mappa: ${fmt(m[tipo])} m${mappa.scorta ? ` + ${fmt(mappa.scorta)}% di scorta` : ''}`);
+  });
+}
+
+/* ── Dalla mappa alla tabella ── */
+
+function righeDallaMappa(){
+  const gruppi = new Map();
+  mappa.irrigatori.forEach(i => {
+    const it = voceIrr(i);
+    // Il rotore ha la stessa portata a ogni angolo: dividerlo per angolo farebbe
+    // solo una tabella più lunga.
+    const gradi = it && genereVoce(it) === 'arco' && gradiVoce(it) !== i.gradi ? i.gradi : 0;
+    const k = [i.settore, i.serie, i.modello, i.arco, gradi].join('|');
+    if (!gruppi.has(k)) gruppi.set(k, {settore: i.settore, serie: i.serie, modello: i.modello, arco: i.arco, gradi, qta: 0, mappa: true});
+    gruppi.get(k).qta++;
+  });
+  // L'ala tirata sulla mappa occupa il suo settore, e vuole la sua elettrovalvola.
+  const ala = catalog.find(x => x.serie === SERIE_ALA);
+  if (ala) uniq(mappa.tubi.filter(t => t.tipo === 'ala').map(t => t.settore)).forEach(s =>
+    gruppi.set('ala|' + s, {settore: s, serie: ala.serie, modello: ala.modello, arco: ala.arco, gradi: 0, qta: 1, mappa: true}));
+  return [...gruppi.values()].sort((a, b) => a.settore - b.settore);
+}
+function sincronizzaMappa(){
+  rows = rows.filter(r => !r.mappa).concat(righeDallaMappa().map(r => ({id: uid++, ...r})));
+  renderRows();      // ridisegna anche la mappa e i suoi conti
+  disegnaPannello();
+}
+
+// Prima di cambiare qualcosa se ne tiene una copia: con un clic di troppo sulla mappa
+// si sposta un irrigatore, e rimetterlo a occhio non è rimetterlo.
+const statoMappa = () => JSON.stringify({irrigatori: mappa.irrigatori, tubi: mappa.tubi, mpu: mappa.mpu});
+function ricordaMappa(stato){
+  storiaMappa.push({sfondo: mappa.sfondo, stato: stato || statoMappa()});
+  if (storiaMappa.length > 60) storiaMappa.shift();
+  mappaDaSalvare = true;
+}
+function annullaMappa(){
+  if (inCorso && inCorso.punti && inCorso.punti.length > 1) { inCorso.punti.pop(); disegnaMappa(); return; }
+  if (inCorso) { inCorso = null; disegnaMappa(); return; }
+  const p = storiaMappa.pop(); if (!p) return;
+  Object.assign(mappa, JSON.parse(p.stato));
+  const altroSfondo = mappa.sfondo !== p.sfondo;
+  mappa.sfondo = p.sfondo;
+  scelti = new Set([...scelti].filter(irrDi)); tuboScelto = 0;
+  if (altroSfondo) { disegnaSfondo(); mostraMappa(); if (mappa.sfondo) adattaVista(); }
+  if (mappa.sfondo && !mappa.mpu) scegliStrumento('scala');
+  sincronizzaMappa();
+}
+const nuovoIdMappa = () => Math.max(0, ...mappa.irrigatori.map(i => i.id), ...mappa.tubi.map(t => t.id)) + 1;
+
+/* ── Il disegno ── */
+
+const aSchermo = p => [p.x * vista.s + vista.x, p.y * vista.s + vista.y];
+const n1 = n => Math.round(n * 10) / 10;
+function mostraMappa(){
+  const c = !!mappa.sfondo;
+  $('mappaCorpo').hidden = !c; $('mappaTogli').hidden = !c; $('mappaSalva').hidden = !c;
+  $('mappaApri').textContent = c ? 'Cambia disegno' : 'Carica la mappa (DXF o immagine)';
+  $('mappaNome').textContent = c ? mappa.sfondo.nome || '' :
+    'Dal CAD esporta in DXF. Se metti sul livello «SCALA» una linea lunga un metro, la scala si trova da sola.';
+}
+function disegnaSfondo(){
+  const s = mappa.sfondo;
+  if (!s) { $('telaSfondo').innerHTML = ''; return; }
+  const spenti = new Set((s.livelli || []).filter(l => l.spento).map(l => l.nome));
+  $('telaSfondo').innerHTML = s.tipo === 'immagine'
+    ? `<image href="${esc(s.src)}" width="${s.w}" height="${s.h}" opacity=".75"/>`
+    : s.livelli.filter(l => !l.spento && l.d).map(l => `<path d="${esc(l.d)}"/>`).join('') +
+      s.testi.filter(t => !spenti.has(t.livello)).map(t =>
+        `<text transform="translate(${t.x} ${t.y}) rotate(${-t.giro})" font-size="${t.h}"${t.alto ? ` dy="${t.h}"` : ''}>${esc(t.testo)}</text>`).join('');
+  $('mappaLivelli').hidden = s.tipo !== 'dxf';
+  $('livelliMappa').innerHTML = (s.livelli || []).map((l, k) =>
+    `<label><input type="checkbox" data-livello="${k}"${l.spento ? '' : ' checked'}> ${esc(l.nome)}</label>`).join('');
+}
+function adattaVista(){
+  const r = $('tela').getBoundingClientRect(), s = mappa.sfondo;
+  if (!s || !r.width) return;
+  const k = Math.min(r.width / (s.w || 1), r.height / (s.h || 1)) * .92;
+  vista = {s: k, x: (r.width - s.w * k) / 2, y: (r.height - s.h * k) / 2};
+  disegnaMappa();
+}
+function ingrandisci(k, x, y){
+  const r = $('tela').getBoundingClientRect();
+  if (x === undefined) { x = r.width / 2; y = r.height / 2; }
+  vista = {s: vista.s * k, x: x - (x - vista.x) * k, y: y - (y - vista.y) * k};
+  disegnaMappa();
+}
+function tracciaForma(i, f){
+  const [x, y] = aSchermo(i), k = vista.s / mappa.mpu;
+  const punto = (g, r) => n1(x + Math.cos(g * RAD) * r) + ' ' + n1(y + Math.sin(g * RAD) * r);
+  if (f.genere === 'striscia') {
+    const a = i.giro * RAD, q = (av, la) => n1(x + (av * Math.cos(a) - la * Math.sin(a)) * k) + ' ' + n1(y + (av * Math.sin(a) + la * Math.cos(a)) * k);
+    return `M${q(0, f.da)}L${q(f.fondo, f.da)}L${q(f.fondo, f.da + f.lungo)}L${q(0, f.da + f.lungo)}Z`;
+  }
+  const R = f.raggio * k;
+  if (f.gradi >= 360) return `M${punto(0, R)}A${n1(R)} ${n1(R)} 0 1 1 ${punto(180, R)}A${n1(R)} ${n1(R)} 0 1 1 ${punto(0, R)}Z`;
+  return `M${n1(x)} ${n1(y)}L${punto(i.giro - f.gradi / 2, R)}A${n1(R)} ${n1(R)} 0 ${f.gradi > 180 ? 1 : 0} 1 ${punto(i.giro + f.gradi / 2, R)}Z`;
+}
+const coloreIrr = (i, f) => $('mappaColori').value === 'settore' ? coloreSettore(i.settore)
+  : $('mappaColori').value === 'pioggia' ? '#1F5FA8' : (f && COLORI[(f.it.colore || '').toLowerCase()]) || '#2F6F9F';
+// Con «quanta acqua cade» la trasparenza viene dai millimetri: fatta con
+// l'esponenziale, due ugelli sovrapposti si vedono come uno che ne dà la somma.
+const velo = f => $('mappaColori').value === 'pioggia' ? 1 - Math.exp(-pioggiaIrr(f) * .05) : .28;
+
+function maniglieDi(i){
+  const f = formaIrr(i); if (!f) return [];
+  const k = vista.s / mappa.mpu, [x, y] = aSchermo(i);
+  const a = (nome, g, r) => ({nome, x: x + Math.cos(g * RAD) * r, y: y + Math.sin(g * RAD) * r});
+  if (f.genere === 'striscia') return [a('giro', i.giro, Math.max(24, f.fondo * k))];
+  const R = Math.max(24, f.raggio * k);
+  const bordi = [a('inizio', i.giro - f.gradi / 2, R), a('fine', i.giro + f.gradi / 2, R)];
+  return f.gradi >= 360 ? [bordi[1]] : [...bordi, a('giro', i.giro, R)];
+}
+function disegnaMappa(){
+  if (!mappa.sfondo) return;
+  $('tela').classList.toggle('punta', strumento !== 'scegli');
+  $('telaSfondo').setAttribute('transform', `translate(${vista.x} ${vista.y}) scale(${vista.s})`);
+  let h = '';
+  const forme = new Map(mappa.irrigatori.map(i => [i, formaIrr(i)]));
+  if (mappa.mpu) forme.forEach((f, i) => { if (!f) return;
+    const c = coloreIrr(i, f);
+    h += `<path class="getto" pointer-events="none" d="${tracciaForma(i, f)}" fill="${c}" fill-opacity="${velo(f).toFixed(3)}" stroke="${c}" stroke-opacity=".6"/>`; });
+  const traccia = punti => 'M' + punti.map(p => aSchermo(doveSta(p)).map(n1).join(' ')).join('L');
+  const tubo = (t, su) => `<path class="tubo" pointer-events="none" d="${traccia(t.punti)}" stroke="${t.tipo === 'principale' ? '#1F3A34' : coloreSettore(t.settore)}"
+    stroke-width="${(t.tipo === 'principale' ? 4 : 2.5) + (su ? 2 : 0)}"${t.tipo === 'ala' ? ' stroke-dasharray="2 6"' : ''}/>`;
+  mappa.tubi.forEach(t => {
+    h += tubo(t, t.id === tuboScelto);
+    if (strumento === 'scegli') h += `<path class="presa" data-tubo="${t.id}" d="${traccia(t.punti)}"/>`;
+  });
+  const uniti = collegati();
+  forme.forEach((f, i) => {
+    const [x, y] = aSchermo(i).map(n1), su = scelti.has(i.id);
+    h += `<g class="irr" data-irr="${i.id}"><circle cx="${x}" cy="${y}" r="11" fill="transparent"/>
+      <circle cx="${x}" cy="${y}" r="${su ? 7 : 5}" fill="${f ? coloreSettore(i.settore) : '#B8412F'}" stroke="${su ? '#1F3A34' : '#fff'}" stroke-width="${su ? 3 : 1.5}"/>
+      ${mappa.tubi.length && !uniti.has(i.id) ? `<circle cx="${x}" cy="${y}" r="10" fill="none" stroke="#B8412F" stroke-dasharray="3 3"/>` : ''}
+      <text class="etichetta" x="${x + 9}" y="${y - 8}">${esc(i.settore)}</text></g>`;
+  });
+  const t = strumento === 'scegli' && mappa.tubi.find(q => q.id === tuboScelto);
+  if (t) t.punti.forEach((p, k) => { const [x, y] = aSchermo(doveSta(p));
+    if (!p.irr) h += `<circle class="punto" data-punto="${k}" cx="${n1(x)}" cy="${n1(y)}" r="5"/>`; });
+  if (scelti.size === 1 && mappa.mpu && strumento !== 'tubo') {
+    const i = irrDi([...scelti][0]);
+    if (i) maniglieDi(i).forEach(m => { h += `<circle class="maniglia" data-maniglia="${m.nome}" cx="${n1(m.x)}" cy="${n1(m.y)}" r="6"${m.nome === 'giro' ? ' style="fill:#C98A1B"' : ''}/>`; });
+  }
+  if (inCorso && inCorso.punti) {
+    const fine = cursore ? agganciaTubo(cursore) : null;
+    const punti = fine ? [...inCorso.punti, fine] : inCorso.punti;
+    h += tubo({...inCorso, punti});
+    if (fine) { const [x, y] = aSchermo(doveSta(fine));
+      h += `<circle pointer-events="none" cx="${n1(x)}" cy="${n1(y)}" r="${fine.irr ? 12 : 4}" fill="none" stroke="#C98A1B" stroke-width="2"/>
+        <text class="etichetta" x="${n1(x + 14)}" y="${n1(y + 18)}">${fmt(lunghezzaPunti(punti))} m</text>`; }
+  }
+  if (strumento === 'scala' && cursore) {
+    const c = agganciaCapo(cursore), [x, y] = aSchermo(c);
+    if (inCorso && inCorso.capo) { const [a, b] = aSchermo(inCorso.capo);
+      h += `<path pointer-events="none" d="M${n1(a)} ${n1(b)}L${n1(x)} ${n1(y)}" stroke="#C98A1B" stroke-width="3"/>`; }
+    h += `<circle pointer-events="none" cx="${n1(x)}" cy="${n1(y)}" r="${c.preso ? 8 : 3}" fill="none" stroke="#C98A1B" stroke-width="2"/>`;
+  }
+  if (trascina && trascina.cosa === 'riquadro' && cursore) {
+    const [a, b] = aSchermo(trascina.da), [c, d] = aSchermo(cursore);
+    h += `<rect pointer-events="none" x="${Math.min(a, c)}" y="${Math.min(b, d)}" width="${Math.abs(a - c)}" height="${Math.abs(b - d)}" fill="#C98A1B" fill-opacity=".12" stroke="#C98A1B"/>`;
+  }
+  $('telaDisegno').innerHTML = h;
+}
+
+/* ── Gli agganci ── */
+
+const VICINO = 12;   // pixel
+const distanza = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * vista.s;
+// I capi delle linee del disegno, per la scala: cliccare «circa» la fine di un metro
+// vuol dire sbagliare tutto il giardino del cinque per cento.
+let capiSfondo = {sfondo: null, capi: []};
+function agganciaCapo(p){
+  const s = mappa.sfondo;
+  if (s.tipo !== 'dxf') return {...p};
+  if (capiSfondo.sfondo !== s) {
+    const capi = [];
+    s.livelli.forEach(l => (l.d.match(/[ML][^ML]+/g) || []).forEach(q => { const [x, y] = q.slice(1).split(' ').map(Number); capi.push({x, y, l}); }));
+    capiSfondo = {sfondo: s, capi};
+  }
+  let m = null, dm = VICINO;
+  capiSfondo.capi.forEach(c => { if (c.l.spento) return; const d = distanza(c, p); if (d < dm) { dm = d; m = c; } });
+  return m ? {x: m.x, y: m.y, preso: true} : {...p};
+}
+// Un tubo si attacca a un irrigatore, a un punto di un altro tubo, o a metà di una
+// linea: è lì che va il T.
+function agganciaTubo(p){
+  let m = null, dm = VICINO + 2;
+  mappa.irrigatori.forEach(i => { const d = distanza(i, p); if (d < dm) { dm = d; m = {x: i.x, y: i.y, irr: i.id}; } });
+  if (m) return m;
+  dm = VICINO;
+  const linee = mappa.tubi.map(t => t.punti).concat(inCorso && inCorso.punti ? [inCorso.punti] : []);
+  linee.forEach(punti => punti.forEach(q => { const d = distanza(doveSta(q), p); if (d < dm) { dm = d; m = {x: doveSta(q).x, y: doveSta(q).y}; } }));
+  if (m) return m;
+  mappa.tubi.forEach(t => t.punti.forEach((q, k) => { if (!k) return;
+    const a = doveSta(t.punti[k - 1]), b = doveSta(q), l = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    const u = l ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l)) : 0;
+    const c = {x: a.x + u * (b.x - a.x), y: a.y + u * (b.y - a.y)}, d = distanza(c, p);
+    if (d < dm) { dm = d; m = c; } }));
+  return m || {x: p.x, y: p.y};
+}
+
+/* ── Il mouse ── */
+
+function scegliStrumento(s){
+  if (s !== 'scala' && s !== 'scegli' && !mappa.mpu) s = 'scala';
+  if (inCorso && inCorso.punti) finisciTubo();
+  inCorso = null; strumento = s;
+  if (s === 'tubo') scelti.clear();
+  if (s !== 'scegli') tuboScelto = 0;
+  if (s === 'irrigatore') scelti.clear();
+  document.querySelectorAll('#strumenti [data-strumento]').forEach(b => {
+    b.classList.toggle('acceso', b.dataset.strumento === s);
+    b.disabled = !mappa.mpu && ['irrigatore', 'tubo'].includes(b.dataset.strumento);
+    b.title = b.disabled ? 'Prima la scala' : '';
+  });
+  disegnaMappa(); disegnaPannello();
+}
+function finisciTubo(){
+  const t = inCorso; inCorso = null;
+  if (!t || !t.punti || t.punti.length < 2) { disegnaMappa(); return; }
+  ricordaMappa();
+  mappa.tubi.push({id: nuovoIdMappa(), tipo: t.tipo, settore: t.settore, punti: t.punti});
+  settoreDalTubo(t);
+  sincronizzaMappa();
+}
+// Collegare è assegnare: gli irrigatori su una linea del settore 2 sono del settore 2.
+function settoreDalTubo(t){
+  if (t.tipo !== 'settore') return;
+  t.punti.forEach(p => { const i = p.irr && irrDi(p.irr); if (i) i.settore = t.settore; });
+}
+function puntoMouse(e){
+  const r = $('tela').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  return {x: (x - vista.x) / vista.s, y: (y - vista.y) / vista.s, sx: x, sy: y};
+}
+const passo5 = g => Math.round(g / 5) * 5;
+const versoDi = (i, p) => Math.atan2(p.y - i.y, p.x - i.x) / RAD;
+
+$('tela').addEventListener('pointerdown', e => {
+  if (e.button === 2) { if (inCorso && inCorso.punti) finisciTubo(); return; }
+  const p = puntoMouse(e); cursore = p;
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  $('tela').setPointerCapture(e.pointerId);
+  const vaVista = () => { trascina = {cosa: 'vista', sx: p.sx, sy: p.sy, x: vista.x, y: vista.y}; };
+  if (e.button === 1) { e.preventDefault(); vaVista(); return; }
+  const su = q => e.target.closest('[data-' + q + ']');
+  const prima = statoMappa();
+  if (strumento === 'scala') {
+    const c = agganciaCapo(p);
+    if (!inCorso) { inCorso = {capo: c}; disegnaMappa(); return; }
+    const l = Math.hypot(c.x - inCorso.capo.x, c.y - inCorso.capo.y), metri = num(lunghezzaScala);
+    if (!l || !(metri > 0)) { $('mappaMsg').textContent = metri > 0 ? 'I due capi sono lo stesso punto: clicca l\'altro.' : 'Scrivi quanto è lunga la linea.'; return; }
+    ricordaMappa(prima);
+    mappa.mpu = metri / l; inCorso = null;
+    scegliStrumento('irrigatore');
+    $('mappaMsg').textContent = 'Scala presa: ' + misuraDisegno() + '.';
+    sincronizzaMappa();
+    return;
+  }
+  if (strumento === 'tubo') {
+    const q = agganciaTubo(p);
+    if (!inCorso) { inCorso = {...prossimoTubo, punti: [q]}; disegnaMappa(); return; }
+    // Un secondo clic sull'ultimo punto chiude il tubo: è anche il doppio clic.
+    if (distanza(doveSta(inCorso.punti[inCorso.punti.length - 1]), doveSta(q)) < 4) { finisciTubo(); return; }
+    inCorso.punti.push(q); disegnaMappa(); return;
+  }
+  if (su('maniglia')) { trascina = {cosa: 'maniglia', quale: su('maniglia').dataset.maniglia, irr: irrDi([...scelti][0]), prima}; return; }
+  if (su('punto')) {
+    const t = mappa.tubi.find(q => q.id === tuboScelto), k = Number(su('punto').dataset.punto), da = t.punti[k];
+    // Le derivazioni che partono da quel punto vengono con lui.
+    trascina = {cosa: 'punto', prima, punti: mappa.tubi.flatMap(q => q.punti).filter(q => !q.irr && q.x === da.x && q.y === da.y)};
+    return;
+  }
+  if (su('irr')) {
+    const id = Number(su('irr').dataset.irr);
+    tuboScelto = 0;
+    if (e.shiftKey) { scelti.has(id) ? scelti.delete(id) : scelti.add(id); }
+    else {
+      if (!scelti.has(id)) scelti = new Set([id]);
+      trascina = {cosa: 'irrigatori', prima, da: p, dove: [...scelti].map(irrDi).map(i => ({i, x: i.x, y: i.y}))};
+    }
+    disegnaMappa(); disegnaPannello(); return;
+  }
+  if (strumento === 'irrigatore') {
+    if (!prossimo.serie || !voceIrr(prossimo) || senzaPortata(voceIrr(prossimo))) { $('mappaMsg').textContent = 'Scegli prima l\'ugello, qui a destra.'; return; }
+    const i = {id: nuovoIdMappa(), settore: prossimo.settore, serie: prossimo.serie, modello: prossimo.modello, arco: prossimo.arco,
+      gradi: prossimo.gradi, giro: prossimo.giro, x: p.x, y: p.y};
+    ricordaMappa(prima);
+    mappa.irrigatori.push(i); scelti = new Set([i.id]);
+    // Tenendo premuto e tirando si decide subito da che parte guarda.
+    trascina = {cosa: 'maniglia', quale: 'giro', irr: i, posato: true};
+    $('mappaMsg').textContent = '';
+    disegnaMappa(); return;
+  }
+  if (su('tubo')) { tuboScelto = Number(su('tubo').dataset.tubo); scelti.clear(); disegnaMappa(); disegnaPannello(); return; }
+  if (e.shiftKey) { trascina = {cosa: 'riquadro', da: p}; return; }
+  if (scelti.size || tuboScelto) { scelti.clear(); tuboScelto = 0; disegnaPannello(); disegnaMappa(); }
+  vaVista();
+});
+$('tela').addEventListener('pointermove', e => {
+  const p = puntoMouse(e); cursore = p;
+  const t = trascina;
+  if (!t) { if (strumento === 'scala' || inCorso) disegnaMappa(); scriviStatoMappa(p); return; }
+  if (t.cosa === 'vista') { vista.x = t.x + p.sx - t.sx; vista.y = t.y + p.sy - t.sy; }
+  if (t.cosa === 'irrigatori') {
+    // Due pixel di mano che trema non sono uno spostamento.
+    if (!t.mosso && distanza(p, t.da) < 4) return;
+    t.mosso = true;
+    t.dove.forEach(d => { d.i.x = d.x + p.x - t.da.x; d.i.y = d.y + p.y - t.da.y; });
+  }
+  if (t.cosa === 'punto') { t.mosso = true; t.punti.forEach(q => { q.x = p.x; q.y = p.y; }); }
+  if (t.cosa === 'maniglia') {
+    const i = t.irr, v = versoDi(i, p);
+    if (t.posato && distanza(i, p) < 8) return;
+    t.mosso = true;
+    if (t.quale === 'giro') i.giro = modulo360(passo5(v));
+    else {
+      const f = formaIrr(i), inizio = i.giro - f.gradi / 2, fine = i.giro + f.gradi / 2;
+      let g = passo5(t.quale === 'fine' ? modulo360(v - inizio) : modulo360(fine - v));
+      // Passato il giro intero non si riparte da zero: resta un cerchio.
+      if (f.gradi > 270 && g < 90) g = 360;
+      if (f.gradi < 90 && g > 270) g = 1;
+      i.gradi = g; regolaArco(i);
+      i.giro = modulo360(t.quale === 'fine' ? inizio + i.gradi / 2 : fine - i.gradi / 2);
+    }
+  }
+  disegnaMappa();
+  if (t.cosa === 'maniglia') scriviAngolo(t.irr);
+});
+function finisciTrascina(){
+  const t = trascina; trascina = null;
+  if (!t || t.cosa === 'vista') return;
+  if (t.cosa === 'riquadro') {
+    const [a, b] = [t.da, cursore];
+    mappa.irrigatori.forEach(i => { if (i.x >= Math.min(a.x, b.x) && i.x <= Math.max(a.x, b.x) && i.y >= Math.min(a.y, b.y) && i.y <= Math.max(a.y, b.y)) scelti.add(i.id); });
+    tuboScelto = 0; disegnaMappa(); disegnaPannello(); return;
+  }
+  if (t.mosso && t.prima) ricordaMappa(t.prima);
+  // Il prossimo nasce come l'ultimo regolato: lungo un bordo sono tutti uguali.
+  if (t.cosa === 'maniglia' && comeProssimo(t.irr)) Object.assign(prossimo, {arco: t.irr.arco, gradi: t.irr.gradi, giro: t.irr.giro});
+  if (t.mosso || t.posato) sincronizzaMappa();
+}
+$('tela').addEventListener('pointerup', finisciTrascina);
+$('tela').addEventListener('pointercancel', finisciTrascina);
+$('tela').addEventListener('pointerleave', () => { if (!trascina) { cursore = null; if (inCorso || strumento === 'scala') disegnaMappa(); } });
+$('tela').addEventListener('contextmenu', e => e.preventDefault());
+$('tela').addEventListener('wheel', e => { e.preventDefault(); const p = puntoMouse(e); ingrandisci(Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0015)), p.sx, p.sy); }, {passive: false});
+document.addEventListener('keydown', e => {
+  if (!mappa.sfondo || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); annullaMappa(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { if (inCorso || scelti.size || tuboScelto) e.preventDefault(); if (inCorso) annullaMappa(); else eliminaScelti(); }
+  if ((e.key === 'Enter' && e.target.tagName !== 'BUTTON') || e.key === 'Escape') {
+    if (inCorso && inCorso.punti) finisciTubo();
+    else if (e.key === 'Escape') { if (inCorso) { inCorso = null; disegnaMappa(); } else scegliStrumento('scegli'); }
+  }
+});
+function scriviStatoMappa(p){
+  if (!mappa.mpu) { $('mappaStato').textContent = ''; return; }
+  const sotto = mappa.irrigatori.map(i => [i, formaIrr(i)]).filter(([i, f]) => bagna(i, f, p));
+  $('mappaStato').textContent = !mappa.irrigatori.length ? '' : !sotto.length ? 'Qui non arriva acqua.' :
+    `Qui: ${plurale(sotto.length, 'irrigatore', 'irrigatori')}, ${fmt(Math.round(sotto.reduce((s, [, f]) => s + pioggiaIrr(f), 0)))} mm l'ora se vanno tutti lo stesso tempo.`;
+}
+function eliminaScelti(){
+  if (!scelti.size && !tuboScelto) return;
+  ricordaMappa();
+  // Il tubo che passava di lì resta, col punto fermo dove stava l'irrigatore.
+  mappa.tubi.forEach(t => t.punti.forEach(p => { if (scelti.has(p.irr)) { const i = irrDi(p.irr); p.x = i.x; p.y = i.y; delete p.irr; } }));
+  mappa.irrigatori = mappa.irrigatori.filter(i => !scelti.has(i.id));
+  mappa.tubi = mappa.tubi.filter(t => t.id !== tuboScelto);
+  scelti.clear(); tuboScelto = 0;
+  sincronizzaMappa();
+}
+
+/* ── Il pannello ── */
+
+function campiIrrigatore(i, molti){
+  const it = voceIrr(i), g = genereVoce(it), f = formaIrr(i);
+  const serie = uniq(catalog.filter(x => !senzaPortata(x)).map(x => x.serie));
+  return `<div class="campi">
+    <div class="largo"><label for="mSerie">Serie</label><select id="mSerie" data-m="serie">${options(serie, i.serie)}</select></div>
+    <div><label for="mModello">Modello</label><select id="mModello" data-m="modello">${options(modelli(i.serie), i.modello)}</select></div>
+    <div><label for="mArco">${g === 'rotore' ? 'Pressione' : 'Ugello'}</label><select id="mArco" data-m="arco">${options(archi(i.serie, i.modello), i.arco)}</select></div>
+    ${g && g !== 'striscia' ? `<div><label for="mGradi">Angolo (°)</label><input id="mGradi" data-m="gradi" inputmode="decimal" value="${esc(scrivi(i.gradi))}"></div>` : ''}
+    <div><label for="mGiro">Direzione (°)</label><input id="mGiro" data-m="giro" inputmode="decimal" value="${esc(scrivi(i.giro))}"></div>
+    <div><label for="mSettore">Settore</label><input id="mSettore" data-m="settore" type="number" min="1" value="${i.settore}"></div>
+  </div>
+  <p class="small" id="mDati">${datiIrr(f)}</p>${molti ? '<p class="small">Quello che cambi vale per tutti quelli scelti.</p>' : ''}`;
+}
+const datiIrr = f => !f ? 'Scegli serie, modello e ugello dal catalogo.' :
+  `${f.it.colore ? `<span class="pallino" style="background:${COLORI[f.it.colore.toLowerCase()] || '#fff'}"></span>${esc(f.it.colore)} · ` : ''}gittata ${esc(f.it.raggio)} m · ${fmt(f.q)} l/min · ${fmt(Math.round(pioggiaIrr(f)))} mm/h`;
+const comeProssimo = i => strumento === 'irrigatore' && i.serie === prossimo.serie && i.modello === prossimo.modello;
+function scriviAngolo(i){
+  if (!$('mGiro') || (strumento === 'irrigatore' && !comeProssimo(i))) return;
+  if ($('mGradi')) $('mGradi').value = scrivi(i.gradi);
+  $('mGiro').value = scrivi(i.giro); $('mArco').value = i.arco;
+  $('mDati').innerHTML = datiIrr(formaIrr(i));
+}
+function disegnaPannello(){
+  if (!mappa.sfondo) return;
+  const lista = [...scelti].map(irrDi).filter(Boolean);
+  const t = mappa.tubi.find(q => q.id === tuboScelto);
+  const campiTubo = q => `<div class="campi">
+    <div class="largo"><label for="tTipo">Cosa</label><select id="tTipo" data-t="tipo">${Object.entries(TIPI_TUBO).map(([k, v]) => `<option value="${k}"${k === q.tipo ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+    ${q.tipo === 'principale' ? '' : `<div><label for="tSettore">Settore</label><input id="tSettore" data-t="settore" type="number" min="1" value="${q.settore}"></div>`}</div>`;
+  const togli = '<div class="tools" style="margin-top:8px"><button class="del" id="mElimina">✕ Elimina</button></div>';
+  let h;
+  if (strumento === 'scala') h = `<h3>La scala</h3><div class="campi"><div class="largo"><label for="mScala">Quanto è lunga la linea (m)</label>
+    <input id="mScala" inputmode="decimal" value="${esc(lunghezzaScala)}"></div></div>
+    <p class="small">Clicca un capo e poi l'altro della linea che conosci. Più è lunga, meno pesa un clic impreciso: se hai un muro di 12 m, usa quello.${mappa.mpu ? '<br>Adesso ' + misuraDisegno() + '.' : ''}</p>`;
+  else if (strumento === 'irrigatore') h = `<h3>Prossimo irrigatore</h3>${campiIrrigatore(prossimo)}
+    <p class="small">Clicca dove va. Tenendo premuto e tirando decidi da che parte guarda. I pallini bianchi allargano l'arco, quello ocra lo gira.</p>`;
+  else if (strumento === 'tubo') h = `<h3>Tira un tubo</h3>${campiTubo(prossimoTubo)}
+    <p class="small">Un clic per ogni punto, doppio clic o Invio per finire, Canc per togliere l'ultimo. ${prossimoTubo.tipo === 'settore'
+      ? 'Gli irrigatori che colleghi prendono il settore della linea.' : ''} Il tubo si attacca da solo a irrigatori e altri tubi.</p>`;
+  else if (lista.length) h = `<h3>${lista.length === 1 ? 'Irrigatore scelto' : lista.length + ' irrigatori scelti'}</h3>${campiIrrigatore(lista[0], lista.length > 1)}${togli}`;
+  else if (t) h = `<h3>Tubo scelto · ${fmt(lunghezzaPunti(t.punti))} m</h3>${campiTubo(t)}${togli}`;
+  else h = `<h3>Seleziona</h3><p class="small">Clicca un irrigatore o un tubo per cambiarlo, trascinalo per spostarlo. Con Maiusc ne scegli più d'uno, anche tirando un riquadro. Trascina lo sfondo per muoverti, la rotella ingrandisce.</p>`;
+  $('mappaStrumento').innerHTML = h;
+}
+function disegnaConti(){
+  if (!mappa.sfondo) return;
+  const m = metriTubi(), disp = num($('qdisp').value), per = {};
+  const di = s => per[s] ||= {n: 0, q: 0};
+  mappa.irrigatori.forEach(i => { const f = formaIrr(i), g = di(i.settore); g.n++; g.q += f ? f.q : 0; });
+  mappa.tubi.forEach(t => { if (t.tipo !== 'principale') di(t.settore); });
+  const uniti = collegati(), sciolti = mappa.irrigatori.filter(i => !uniti.has(i.id)).length;
+  const aMano = rows.filter(r => !r.mappa && r.serie && r.qta).length;
+  const senza = mappa.irrigatori.filter(i => !voceIrr(i)).length;
+  const chiavi = Object.keys(per).sort((a, b) => a - b);
+  const scelta = tipo => { const ora = materialeTubo(tipo), k = chiaveMateriale(ora);
+    const tubi = materialiCatalogo.filter(x => x.unita.toLowerCase() === 'm');
+    return `<div class="largo"><label for="mat-${tipo}">${TIPI_TUBO[tipo]}: ${fmt(m[tipo])} m</label><select id="mat-${tipo}" data-materiale="${tipo}">
+      ${tubi.some(x => chiaveMateriale(x) === k) ? '' : `<option value="">${esc(ora.descrizione)} (non è nel catalogo)</option>`}
+      ${tubi.map(x => `<option value="${esc(chiaveMateriale(x))}"${chiaveMateriale(x) === k ? ' selected' : ''}>${esc(x.descrizione)}</option>`).join('')}</select></div>`; };
+  $('mappaConti').innerHTML = `<h3>${plurale(mappa.irrigatori.length, 'irrigatore', 'irrigatori')} · ${plurale(chiavi.length, 'settore', 'settori')}</h3>` +
+    (chiavi.length ? `<table><thead><tr><th>Settore</th><th class="r">Irrig.</th><th class="r">l/min</th><th class="r">Tubo</th></tr></thead><tbody>${chiavi.map(s =>
+      `<tr><td><span class="quadretto" style="background:${coloreSettore(s)}"></span>${esc(s)}</td><td class="r num">${per[s].n}</td>
+        <td class="r num"${disp && per[s].q > disp ? ' style="color:var(--over);font-weight:600" title="Supera la portata disponibile"' : ''}>${fmt(per[s].q)}</td>
+        <td class="r num">${fmt(Math.round((m.perSettore[s] || 0) * 10) / 10)} m</td></tr>`).join('')}</tbody></table>` : '') +
+    (senza ? `<div class="alert">${plurale(senza, 'irrigatore ha un ugello', 'irrigatori hanno un ugello')} che nel catalogo non c'è: sono i punti rossi.</div>` : '') +
+    (mappa.tubi.length && sciolti ? `<div class="alert">${plurale(sciolti, 'irrigatore non è collegato', 'irrigatori non sono collegati')} a una linea: hanno il cerchio tratteggiato.</div>` : '') +
+    (mappa.irrigatori.length && aMano ? `<div class="alert">Nella tabella qui sotto ci sono anche ${plurale(aMano, 'riga scritta', 'righe scritte')} a mano: si sommano a questi.</div>` : '') +
+    (mappa.tubi.length ? `<div class="campi" style="margin-top:10px">${Object.keys(TIPI_TUBO).filter(k => m[k] > 0).map(scelta).join('')}
+      <div><label for="mScorta">Scorta sui tubi (%)</label><input id="mScorta" inputmode="decimal" value="${mappa.scorta ? esc(scrivi(mappa.scorta)) : ''}"></div></div>
+      <p class="small">I metri sono quelli in pianta, e vanno nei materiali qui sotto.</p>` : '');
+}
+
+// Un campo cambiato vale per gli irrigatori scelti, o per il prossimo da posare.
+function cambiaIrrigatori(campo, valore){
+  const lista = strumento === 'irrigatore' ? [prossimo] : [...scelti].map(irrDi).filter(Boolean);
+  if (!lista.length) return;
+  if (strumento !== 'irrigatore') ricordaMappa();
+  lista.forEach(i => {
+    if (campo === 'settore') i.settore = Math.max(1, parseInt(valore) || 1);
+    else if (campo === 'giro') i.giro = modulo360(num(valore));
+    else if (campo === 'gradi') { i.gradi = num(valore); regolaArco(i); }
+    else {
+      i[campo] = valore;
+      if (campo === 'serie') i.modello = modelli(i.serie)[0] || '';
+      if (campo !== 'arco') {
+        const a = archi(i.serie, i.modello);
+        if (!a.includes(i.arco)) i.arco = a[0] || '';
+        // Cambiando modello l'angolo già girato resta, se quell'ugello ci arriva.
+        regolaArco(i);
+      } else { const it = voceIrr(i); if (it && gradiVoce(it)) i.gradi = gradiVoce(it); }
+    }
+  });
+  if (strumento === 'irrigatore') disegnaPannello(); else sincronizzaMappa();
+}
+$('mappaStrumento').addEventListener('change', e => {
+  const {m, t} = e.target.dataset;
+  if (m) cambiaIrrigatori(m, e.target.value);
+  if (t) {
+    const v = t === 'settore' ? Math.max(1, parseInt(e.target.value) || 1) : e.target.value;
+    const q = strumento === 'tubo' ? null : mappa.tubi.find(x => x.id === tuboScelto);
+    if (q) { ricordaMappa(); q[t] = v; settoreDalTubo(q); sincronizzaMappa(); }
+    else { if (inCorso) finisciTubo(); prossimoTubo[t] = v; disegnaPannello(); }
+  }
+});
+$('mappaStrumento').addEventListener('input', e => { if (e.target.id === 'mScala') lunghezzaScala = e.target.value; });
+$('mappaStrumento').addEventListener('click', e => { if (e.target.id === 'mElimina') eliminaScelti(); });
+$('mappaConti').addEventListener('change', e => {
+  if (e.target.dataset.materiale) mappa.materialeTubi[e.target.dataset.materiale] = e.target.value;
+  else if (e.target.id === 'mScorta') mappa.scorta = Math.max(0, num(e.target.value));
+  else return;
+  mappaDaSalvare = true;
+  renderMateriali(); disegnaConti();
+});
+$('livelliMappa').addEventListener('change', e => {
+  const l = mappa.sfondo.livelli[e.target.dataset.livello]; if (!l) return;
+  l.spento = !e.target.checked; mappaDaSalvare = true;
+  disegnaSfondo(); disegnaMappa();
+});
+$('strumenti').addEventListener('click', e => { if (e.target.dataset.strumento) scegliStrumento(e.target.dataset.strumento); });
+$('mappaSalva').onclick = () => $('save').click();
+$('mappaAnnulla').onclick = annullaMappa;
+$('mappaColori').onchange = disegnaMappa;
+$('mappaPiu').onclick = () => ingrandisci(1.3);
+$('mappaMeno').onclick = () => ingrandisci(1 / 1.3);
+$('mappaAdatta').onclick = adattaVista;
+$('mappaApri').onclick = () => $('mappaFile').click();
+$('mappaFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) return caricaMappa(f); };
+$('mappaTogli').onclick = () => {
+  if ((mappa.irrigatori.length || mappa.tubi.length) &&
+    !confirm('Togliere la mappa, con i suoi irrigatori e i suoi tubi? Le righe scritte a mano nella tabella restano.')) return;
+  apriMappa(null); mappaDaSalvare = false;
+};
+$('qdisp').addEventListener('input', disegnaConti);
+// In stampa la tela è più stretta che a schermo: senza la sua misura si taglierebbe.
+window.addEventListener('beforeprint', () => { const r = $('tela').getBoundingClientRect(); if (r.width) $('tela').setAttribute('viewBox', `0 0 ${r.width} ${r.height}`); });
+window.addEventListener('afterprint', () => $('tela').removeAttribute('viewBox'));
+// Un'ora di irrigatori posati sta solo nella pagina finché non si salva il progetto.
+window.addEventListener('beforeunload', e => { if (mappaDaSalvare) e.preventDefault(); });
+
+// Dal file di progetto: un file è scritto da qualcuno, e i numeri si rileggono come numeri.
+function apriMappa(d){
+  const n = v => Number.isFinite(Number(v)) ? Number(v) : 0;
+  mappa = mappaVuota();
+  if (d && d.sfondo && ['dxf', 'immagine'].includes(d.sfondo.tipo) && (d.sfondo.tipo === 'dxf' || /^data:image\//.test(d.sfondo.src || ''))) {
+    const s = d.sfondo;
+    mappa.sfondo = {tipo: s.tipo, nome: String(s.nome || ''), w: n(s.w), h: n(s.h), ...(s.tipo === 'immagine' ? {src: s.src} : {x0: n(s.x0), y1: n(s.y1),
+      livelli: (s.livelli || []).map(l => ({nome: String(l.nome), d: String(l.d || ''), spento: !!l.spento})),
+      testi: (s.testi || []).map(t => ({livello: String(t.livello), x: n(t.x), y: n(t.y), h: n(t.h), giro: n(t.giro), testo: String(t.testo || ''), alto: !!t.alto}))})};
+    mappa.mpu = n(d.mpu); mappa.scorta = n(d.scorta); mappa.materialeTubi = {...(d.materialeTubi || {})};
+    mappa.irrigatori = (d.irrigatori || []).map(i => ({id: n(i.id), settore: n(i.settore) || 1, serie: String(i.serie || ''), modello: String(i.modello || ''),
+      arco: String(i.arco || ''), gradi: n(i.gradi), giro: n(i.giro), x: n(i.x), y: n(i.y)}));
+    mappa.tubi = (d.tubi || []).filter(t => TIPI_TUBO[t.tipo]).map(t => ({id: n(t.id), tipo: t.tipo, settore: n(t.settore) || 1,
+      punti: (t.punti || []).map(p => ({x: n(p.x), y: n(p.y), ...(p.irr ? {irr: n(p.irr)} : {})}))}));
+  }
+  scelti.clear(); tuboScelto = 0; inCorso = null; storiaMappa = []; mappaDaSalvare = false;
+  $('mappaMsg').textContent = '';
+  disegnaSfondo(); mostraMappa();
+  if (mappa.sfondo) { adattaVista(); scegliStrumento(mappa.mpu ? 'scegli' : 'scala'); }
+  sincronizzaMappa();
+}
+new ResizeObserver(() => { if (mappa.sfondo) disegnaMappa(); }).observe($('tela'));
 
 // Quello che il preventivo legge: un documento con la sua versione, come il
 // rapportino fra telefono e ufficio. Due programmi che si scambiano un file senza

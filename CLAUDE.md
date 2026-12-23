@@ -1250,6 +1250,43 @@ Dall'ufficio si apre con **💧 Irrigazione** nella barra, sotto Conferimenti, *
 nuova**: andandoci nella stessa l'ufficio si ricaricherebbe, e la cartella collegata va
 riaperta a ogni ricarica.
 
+**La mappa: il disegno del CAD, e sopra irrigatori e tubi.** Gli irrigatori si posavano
+in CAD, si contavano a mano e si ricopiavano. Adesso si carica il disegno (`caricaMappa()`):
+**DXF**, perché è testo e si legge senza una libreria (`leggiDXF()`: linee, polilinee,
+archi, spline, testi, blocchi), o un'immagine. Il DWG si rifiuta dicendolo. Il giardino si
+disegna ancora in CAD: qui non si disegnano muri.
+
+- **La scala esce da una linea di cui si sa la misura** (`mpu`, metri per unità): se sul
+  livello `SCALA` c'è una linea sola, è il metro e si prende da sé; se no si cliccano i due
+  capi, che si agganciano al disegno. Le unità dichiarate nel DXF non si leggono: spesso
+  mentono. Senza scala non si posa niente. Il messaggio dice quanto misura il disegno, che
+  è il controllo a occhio.
+- **Le posizioni sono in unità del disegno, i raggi in metri**: corretta la scala non si
+  sposta niente. Caricando il disegno corretto gli irrigatori restano dov'erano, perché si
+  tiene l'origine del CAD (`x0`, `y1`).
+- **Gli irrigatori diventano righe della tabella** (`mappa: true`, `righeDallaMappa()`),
+  rifatte a ogni modifica e non modificabili lì: portate, distinta, regole e preventivo
+  leggono le righe come prima. Un secondo conto direbbe prima o poi un altro numero. Le
+  righe scritte a mano restano e si sommano, e la mappa lo dice.
+- **L'angolo si regola fra il più piccolo e il più grande che il catalogo ha per quel
+  modello** (`regolaArco()`), e l'ugello segue: fino a 30° oltre l'arco scritto è ancora lui
+  (il Bordeaux da 180° arriva a 210°), poi è quello dopo. La portata è in proporzione fra le
+  due voci vicine (`portataAGradi()`). Nei rotori la colonna Arco è la pressione: l'angolo è
+  libero, da 40° in su. Una striscia («1,5 x 4,6») è un rettangolo.
+- **I colori** sono dell'ugello, del settore, o «quanta acqua cade»: lì la trasparenza viene
+  dai mm/h, esponenziale, così due veli sovrapposti si vedono come la loro somma.
+- **I tubi** (`tubi`): principale, linea di settore, ala gocciolante. Un punto attaccato a un
+  irrigatore lo segue (`irr`), e **collegare è assegnare**: l'irrigatore prende il settore
+  della linea. I metri, in pianta, più la scorta se la si scrive, vanno nei materiali
+  (`materialiDaiTubi()`) sull'articolo scelto o su quello che il nome dice (`CERCA_TUBO`).
+  L'ala tirata occupa il suo settore.
+- Tutto sta nel file di progetto, in `mappa`, disegno compreso; senza, il progetto non ha
+  mappa, e `VERSIONE_PROGETTO` non è cambiata: l'ufficio non la legge. Chiudendo la pagina
+  con la mappa da salvare il browser chiede.
+- `#mappaMsg` è alto una riga anche vuoto: sparendo, faceva saltare la mappa sotto il mouse
+  al primo clic, e l'irrigatore usciva girato storto. Se n'è accorto il giro di prova, che
+  usa il mouse vero.
+
 **Le regole dei materiali stanno nel tool**, non in ufficio: sensore pioggia, quale
 centralina, quanti metri di tubo si capiscono col progetto sotto mano, ed è lì che si
 decide. Nel *Catalogo materiali e regole* ogni articolo ha il codice del fornitore e,

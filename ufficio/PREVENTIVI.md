@@ -80,6 +80,9 @@ da sé. **Un preventivo è un conto che si fa prima.**
 > materiali con le regole del suo catalogo e li salva nel progetto; l'ufficio li
 > importa nel preventivo. Come funziona sta in `CLAUDE.md`, *L'impianto di
 > irrigazione*. Quello che segue è il ragionamento di partenza.
+>
+> Dal 23/12/2026 il tool ha anche la **mappa**: si carica il DXF, si posano gli
+> irrigatori e si tirano i tubi, e i metri escono da lì. Il CAD resta per il disegno.
 
 `settori_irrigazione.html` è un file singolo che gira offline, separato da questa
 suite. Due cose che ha già dentro e che servono al preventivo:
