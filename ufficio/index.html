@@ -954,7 +954,7 @@ textarea.cosa-manca:focus { background: var(--white); border-style: solid; }
 <!-- Il numero è quello di CACHE in sw.js: senza, per dieci minuti dopo una pubblicazione il
      browser tiene il rapportino.js di prima sotto la pagina nuova, e l'elenco per il
      telefono è partito così, senza le sottocategorie. -->
-<script src="../rapportino.js?v=126"></script>
+<script src="../rapportino.js?v=127"></script>
 <script>
 // ── L'APP DELL'UFFICIO ──
 // Non ha un database suo in senso proprio: il suo archivio sono file nella
@@ -2895,6 +2895,15 @@ function riassuntoRicontrolla() {
 // La più recente per prima. Le righe sono poche e corte apposta: un elenco lungo
 // non si legge, e quello che non si legge tanto vale non scriverlo.
 const NOVITA = [
+  {
+    versione: '2026-12-23h',
+    data: '2026-12-23',
+    titolo: 'Corretta la portata di un ugello',
+    righe: [
+      'Nel catalogo di partenza di **💧 Irrigazione** l\'**MP800SR arancione a 180°** aveva 4,59 l/min invece di **1,59**.',
+      'Il catalogo già salvato nella cartella **non cambia da solo**: se quella riga dice ancora 4,59, va corretta nel catalogo ugelli del tool. Nei progetti già fatti con quell\'ugello, ricontrollare la portata dei settori.',
+    ],
+  },
   {
     versione: '2026-12-23g',
     data: '2026-12-23',

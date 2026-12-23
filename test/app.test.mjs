@@ -7445,6 +7445,14 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
   pagM.on('dialog', d => d.accept());
   await pagM.setViewportSize({ width: 1400, height: 1000 });
   await pagM.goto(BASE + 'irrigazione/', { waitUntil: 'load' });
+  // L'MP800SR a 180° è stato per un mese a 4,59 l/min invece di 1,59, più che a 210°: a
+  // occhio non si vede, e un settore sembrava chiedere il triplo dell'acqua.
+  const storte = await pagM.evaluate(() => {
+    const base = parseCatalog(CATALOGO_BASE).filter(gradiVoce).sort((a, b) => gradiVoce(a) - gradiVoce(b));
+    return { quante: base.length, male: base.filter((x, i) => base.slice(i + 1).some(y => y.serie === x.serie && y.modello === x.modello &&
+      gradiVoce(y) > gradiVoce(x) && y.portata <= x.portata)).map(x => [x.serie, x.modello, x.arco, x.portata].join(' ')) };
+  });
+  ok('nel catalogo di partenza un arco più largo butta sempre più acqua', storte.quante > 10 && !storte.male.length, JSON.stringify(storte));
   const giardino = (dx, conScala) => {
     const X = 660000 + dx, Y = 5110000, e = (...c) => c.join('\n');
     const linea = (l, a, b, c, d) => e(0, 'LINE', 8, l, 10, X + a, 20, Y + b, 11, X + c, 21, Y + d);
