@@ -2706,7 +2706,8 @@ const SENZA_CATEGORIA = 'Senza categoria';
 const PEZZI_A_VISTA = 40;   // oltre, si scrive per cercare: un listino intero non si scorre col pollice
 
 const haPezzi = s => !!s && isSi(s.Libero) && (s.SettoreID === 'irrigazione' || perCercare(s.Nome).includes('irrigaz'));
-const chiavePezzo = p => (p.codice ? 'c:' + p.codice : 'd:' + p.nome).toLowerCase().trim();
+// Codice e nome insieme: una serie di ugelli ha un codice solo per tutti.
+const chiavePezzo = p => ((p.codice || '') + '|' + p.nome).toLowerCase().trim();
 const pezzoScelto = p => pendingOperazioni.find(o => o.Pezzo &&
   chiavePezzo({ codice: o.Codice, nome: o.Tipo_operazione }) === chiavePezzo(p));
 

@@ -74,7 +74,10 @@ npm start    # server locale: i service worker non vanno su file://
 ```
 
 Quando cambiano `index.html` o `ufficio/index.html` si alza il numero di `CACHE`
-in `sw.js`, o il telefono continua a servire la copia vecchia.
+in `sw.js`, o il telefono continua a servire la copia vecchia. Lo stesso numero va in
+`rapportino.js?v=…` dentro `ufficio/index.html`: senza, per dieci minuti dopo una
+pubblicazione l'ufficio gira con la pagina nuova e il `rapportino.js` di prima. Il giro di
+prova controlla che siano uguali.
 
 Le correzioni del beta testing sono **piccole** e vanno su `main`: i lavori grossi
 (i preventivi) vanno avanti su un ramo loro, e un rifacimento fatto qui ci si
@@ -1363,7 +1366,11 @@ non si scrivono** finché non ne hanno uno — tornano dal catalogo. Gli **ugell
 sono tutti**, anche senza codice (`ugelliCatalogoIrrigazione()`), come Irrigatori, e si
 cambiano solo nel tool: sono righe della distinta. Si elencavano solo quelli col codice, e il
 listino sembrava avere solo i pezzi dell'ultimo preventivo. Lo stesso ugello nel catalogo ha una
-riga per ogni arco e pressione, e qui è uno; prezzato senza codice, il prezzo lo segue quando nel
+riga per ogni arco e pressione, e qui è uno. **Più ugelli con lo stesso codice sono più righe**
+(`gemello`): il fornitore vende la serie con un codice solo, e tenerne uno per codice ne faceva
+sparire quasi tutti, dal listino e dal telefono. Un codice è un prezzo: scritto su uno vale per
+tutti (`stessoCodiceIrrigazione()`), e nel file del listino va una volta. Sopra la tabella c'è
+scritto quanti ugelli sono arrivati dal catalogo della cartella e di quando. Prezzato senza codice, il prezzo lo segue quando nel
 tool il codice arriva. L'**ala gocciolante** (portata zero) non è un ugello: Tubi, a metri. Il
 tool sta in un'altra scheda, e tornando sull'ufficio si rilegge il solo catalogo
 (`rinfrescaCatalogoIrrigazione()`), non mentre si sta scrivendo nella tabella.
