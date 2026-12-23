@@ -85,7 +85,7 @@ section.mappa{grid-column:1/-1}
 .mappa-corpo{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;margin-top:12px}
 @media(max-width:900px){.mappa-corpo{grid-template-columns:1fr}}
 .mappa-corpo[hidden]{display:none}
-#tela{display:block;width:100%;height:68vh;min-height:420px;border:1px solid var(--line);border-radius:4px;background:#fff;touch-action:none;cursor:grab;user-select:none}
+#tela{display:block;width:100%;height:44vh;min-height:320px;border:1px solid var(--line);border-radius:4px;background:#fff;touch-action:none;cursor:grab;user-select:none}
 #tela.punta{cursor:crosshair}
 #tela .sfondo path{fill:none;stroke:#7C8A84;stroke-width:1;vector-effect:non-scaling-stroke}
 #tela .sfondo text{fill:#7C8A84}
@@ -95,6 +95,18 @@ section.mappa{grid-column:1/-1}
 #tela .presa{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
 #tela .punto{fill:#fff;stroke:var(--ink);stroke-width:1.5;cursor:move}
 #tela .etichetta{font-size:12px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:3px;pointer-events:none}
+/* Ridotta, la mappa lascia vedere la tabella sotto: il pannello scorre accanto, o
+   sarebbe lui a farla alta il doppio. */
+#pannelloMappa{max-height:calc(max(44vh,320px) + 70px);overflow:auto}
+section.mappa.intera{position:fixed;inset:0;z-index:50;border:none;border-radius:0;display:flex;flex-direction:column;overflow:auto}
+.intera h2{display:none}
+.intera .mappa-corpo{flex:1;min-height:0;margin-top:6px;grid-template-rows:minmax(0,1fr)}
+.intera .mappa-corpo>div:first-child{display:flex;flex-direction:column;min-height:0}
+.intera #tela{flex:1;height:auto;min-height:0}
+.intera #pannelloMappa{max-height:none}
+@media(max-width:900px){.intera .mappa-corpo{grid-template-rows:minmax(0,1fr) minmax(0,40%)}}
+body:has(.mappa.intera){overflow:hidden}
+#tela .pozzetto{cursor:move}
 .strumenti{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center}
 .strumenti button.acceso{background:var(--water);color:#fff}
 .strumenti button:disabled{opacity:.45;cursor:default}
@@ -113,7 +125,7 @@ section.mappa{grid-column:1/-1}
 #livelliMappa label{display:flex;gap:6px;align-items:center;color:var(--ink);margin:2px 0;overflow-wrap:anywhere}
 .quadretto{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 tr.da-mappa td{background:#F3F7FA}
-@media print{.tools,.strumenti,#mappaStrumento,#mappaMsg,#mappaStato,button,details{display:none!important} .mappa-corpo{display:block} main{display:block} section{border:none}}
+@media print{.tools,.strumenti,#mappaStrumento,#mappaMsg,#mappaStato,button,details{display:none!important} .mappa-corpo{display:block} section.mappa.intera{position:static;display:block} .intera #tela{height:44vh} #pannelloMappa{max-height:none} main{display:block} section{border:none}}
 </style>
 </head>
 <body>
@@ -146,7 +158,8 @@ tr.da-mappa td{background:#F3F7FA}
           <button data-strumento="scegli">Seleziona</button>
           <button data-strumento="scala">1 · Scala</button>
           <button data-strumento="irrigatore">2 · Irrigatori</button>
-          <button data-strumento="tubo">3 · Tubi</button>
+          <button data-strumento="pozzetto">3 · Pozzetto</button>
+          <button data-strumento="tubo">4 · Tubi</button>
           <button id="mappaAnnulla" title="Ctrl+Z">↶ Annulla</button>
           <span class="stacco"></span>
           <label for="mappaColori" style="margin:0">Colori</label>
@@ -157,7 +170,8 @@ tr.da-mappa td{background:#F3F7FA}
           </select>
           <button id="mappaMeno" aria-label="Rimpicciolisci">−</button>
           <button id="mappaPiu" aria-label="Ingrandisci">+</button>
-          <button id="mappaAdatta">Tutta</button>
+          <button id="mappaAdatta" title="Fa stare tutto il disegno nella finestra">Tutta</button>
+          <button id="mappaIntera">⛶ Schermo intero</button>
         </div>
         <svg id="tela" xmlns="http://www.w3.org/2000/svg"><g class="sfondo" id="telaSfondo"></g><g id="telaDisegno"></g></svg>
         <div class="small" id="mappaStato"></div>
@@ -1440,12 +1454,13 @@ $('matReset').onclick = () => {
    Gli irrigatori della mappa diventano righe della tabella (`mappa: true`), rifatte
    a ogni modifica: portate, distinta, regole e preventivo leggono le righe come
    prima, e non c'è un secondo conto che possa dire un altro numero. */
-const mappaVuota = () => ({sfondo: null, mpu: 0, irrigatori: [], tubi: [], scorta: 0, materialeTubi: {}});
+const mappaVuota = () => ({sfondo: null, mpu: 0, irrigatori: [], pozzetti: [], tubi: [], scorta: 0, materialeTubi: {}});
 let mappa = mappaVuota();
 let vista = {x: 0, y: 0, s: 1};
 let strumento = 'scegli';
 let scelti = new Set();      // irrigatori
 let tuboScelto = 0;
+let pozzettoScelto = 0;
 let inCorso = null;          // il tubo che si sta tirando, o il primo capo della scala
 let trascina = null;
 let cursore = null;
@@ -1671,14 +1686,14 @@ async function caricaMappa(file){
     ricordaMappa();
     const prima = mappa.sfondo, nuovo = letto.sfondo;
     nuovo.nome = file.name;
-    const pieno = mappa.irrigatori.length || mappa.tubi.length;
+    const pieno = mappa.irrigatori.length || mappa.tubi.length || mappa.pozzetti.length;
     const stessoTipo = prima && prima.tipo === nuovo.tipo;
     let msg = '';
     if (prima && stessoTipo && nuovo.tipo === 'dxf') {
       const dx = prima.x0 - nuovo.x0, dy = nuovo.y1 - prima.y1;
-      [...mappa.irrigatori, ...mappa.tubi.flatMap(t => t.punti)].forEach(p => { p.x += dx; p.y += dy; });
+      [...mappa.irrigatori, ...mappa.pozzetti, ...mappa.tubi.flatMap(t => t.punti)].forEach(p => { p.x += dx; p.y += dy; });
       prima.livelli.forEach(l => { const q = nuovo.livelli.find(x => x.nome === l.nome); if (q) q.spento = l.spento; });
-      if (pieno) msg = 'Irrigatori e tubi già posati sono rimasti al loro posto. ';
+      if (pieno) msg = 'Irrigatori, pozzetti e tubi già posati sono rimasti al loro posto. ';
     }
     mappa.sfondo = nuovo;
     if (letto.unitaMetro) { mappa.mpu = 1 / letto.unitaMetro; msg += 'Scala presa dalla linea sul livello SCALA: ' + misuraDisegno() + '.'; }
@@ -1687,7 +1702,7 @@ async function caricaMappa(file){
       if (!mappa.mpu) msg += (letto.lineeScala > 1 ? 'Sul livello SCALA c\'è più di una linea, e non so quale sia il metro. ' : '') +
         'Manca la scala: clicca i due capi della linea lunga un metro.';
     }
-    scelti.clear(); tuboScelto = 0; inCorso = null;
+    scelti.clear(); tuboScelto = 0; pozzettoScelto = 0; inCorso = null;
     disegnaSfondo(); mostraMappa(); adattaVista();
     scegliStrumento(mappa.mpu ? 'irrigatore' : 'scala');
     $('mappaMsg').textContent = msg;
@@ -1764,8 +1779,9 @@ function bagna(i, f, p){
 /* ── I tubi ── */
 
 const irrDi = id => mappa.irrigatori.find(i => i.id === id);
-// Un punto del tubo attaccato a un irrigatore lo segue quando si sposta.
-const doveSta = p => (p.irr && irrDi(p.irr)) || p;
+const pozzettoDi = id => mappa.pozzetti.find(z => z.id === id);
+// Un punto del tubo attaccato a un irrigatore o a un pozzetto lo segue quando si sposta.
+const doveSta = p => (p.irr && irrDi(p.irr)) || (p.poz && pozzettoDi(p.poz)) || p;
 const lunghezzaPunti = punti => punti.reduce((s, p, k) => {
   if (!k) return 0;
   const a = doveSta(punti[k - 1]), b = doveSta(p);
@@ -1837,7 +1853,7 @@ function sincronizzaMappa(){
 
 // Prima di cambiare qualcosa se ne tiene una copia: con un clic di troppo sulla mappa
 // si sposta un irrigatore, e rimetterlo a occhio non è rimetterlo.
-const statoMappa = () => JSON.stringify({irrigatori: mappa.irrigatori, tubi: mappa.tubi, mpu: mappa.mpu});
+const statoMappa = () => JSON.stringify({irrigatori: mappa.irrigatori, pozzetti: mappa.pozzetti, tubi: mappa.tubi, mpu: mappa.mpu});
 function ricordaMappa(stato){
   storiaMappa.push({sfondo: mappa.sfondo, stato: stato || statoMappa()});
   if (storiaMappa.length > 60) storiaMappa.shift();
@@ -1850,12 +1866,12 @@ function annullaMappa(){
   Object.assign(mappa, JSON.parse(p.stato));
   const altroSfondo = mappa.sfondo !== p.sfondo;
   mappa.sfondo = p.sfondo;
-  scelti = new Set([...scelti].filter(irrDi)); tuboScelto = 0;
+  scelti = new Set([...scelti].filter(irrDi)); tuboScelto = 0; pozzettoScelto = 0;
   if (altroSfondo) { disegnaSfondo(); mostraMappa(); if (mappa.sfondo) adattaVista(); }
   if (mappa.sfondo && !mappa.mpu) scegliStrumento('scala');
   sincronizzaMappa();
 }
-const nuovoIdMappa = () => Math.max(0, ...mappa.irrigatori.map(i => i.id), ...mappa.tubi.map(t => t.id)) + 1;
+const nuovoIdMappa = () => Math.max(0, ...mappa.irrigatori.map(i => i.id), ...mappa.pozzetti.map(z => z.id), ...mappa.tubi.map(t => t.id)) + 1;
 
 /* ── Il disegno ── */
 
@@ -1885,6 +1901,7 @@ function adattaVista(){
   const r = $('tela').getBoundingClientRect(), s = mappa.sfondo;
   if (!s || !r.width) return;
   const k = Math.min(r.width / (s.w || 1), r.height / (s.h || 1)) * .92;
+  misuraTela = {w: r.width, h: r.height, s};
   vista = {s: k, x: (r.width - s.w * k) / 2, y: (r.height - s.h * k) / 2};
   disegnaMappa();
 }
@@ -1936,6 +1953,12 @@ function disegnaMappa(){
     h += tubo(t, t.id === tuboScelto);
     if (strumento === 'scegli') h += `<path class="presa" data-tubo="${t.id}" d="${traccia(t.punti)}"/>`;
   });
+  // Quadrato, come si segna sulle piante: fra tanti cerchi si trova subito.
+  mappa.pozzetti.forEach(z => {
+    const [x, y] = aSchermo(z).map(n1), su = z.id === pozzettoScelto, l = su ? 11 : 9;
+    h += `<g class="pozzetto" data-pozzetto="${z.id}"><rect x="${n1(x - l)}" y="${n1(y - l)}" width="${2 * l}" height="${2 * l}" rx="2" fill="${su ? '#C98A1B' : '#1F3A34'}" stroke="#fff" stroke-width="2"/>
+      <text x="${x}" y="${n1(y + 4)}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" pointer-events="none">P</text></g>`;
+  });
   const uniti = collegati();
   forme.forEach((f, i) => {
     const [x, y] = aSchermo(i).map(n1), su = scelti.has(i.id);
@@ -1946,7 +1969,7 @@ function disegnaMappa(){
   });
   const t = strumento === 'scegli' && mappa.tubi.find(q => q.id === tuboScelto);
   if (t) t.punti.forEach((p, k) => { const [x, y] = aSchermo(doveSta(p));
-    if (!p.irr) h += `<circle class="punto" data-punto="${k}" cx="${n1(x)}" cy="${n1(y)}" r="5"/>`; });
+    if (!p.irr && !p.poz) h += `<circle class="punto" data-punto="${k}" cx="${n1(x)}" cy="${n1(y)}" r="5"/>`; });
   if (scelti.size === 1 && mappa.mpu && strumento !== 'tubo') {
     const i = irrDi([...scelti][0]);
     if (i) maniglieDi(i).forEach(m => { h += `<circle class="maniglia" data-maniglia="${m.nome}" cx="${n1(m.x)}" cy="${n1(m.y)}" r="6"${m.nome === 'giro' ? ' style="fill:#C98A1B"' : ''}/>`; });
@@ -1956,7 +1979,7 @@ function disegnaMappa(){
     const punti = fine ? [...inCorso.punti, fine] : inCorso.punti;
     h += tubo({...inCorso, punti});
     if (fine) { const [x, y] = aSchermo(doveSta(fine));
-      h += `<circle pointer-events="none" cx="${n1(x)}" cy="${n1(y)}" r="${fine.irr ? 12 : 4}" fill="none" stroke="#C98A1B" stroke-width="2"/>
+      h += `<circle pointer-events="none" cx="${n1(x)}" cy="${n1(y)}" r="${fine.irr || fine.poz ? 14 : 4}" fill="none" stroke="#C98A1B" stroke-width="2"/>
         <text class="etichetta" x="${n1(x + 14)}" y="${n1(y + 18)}">${fmt(lunghezzaPunti(punti))} m</text>`; }
   }
   if (strumento === 'scala' && cursore) {
@@ -1991,11 +2014,12 @@ function agganciaCapo(p){
   capiSfondo.capi.forEach(c => { if (c.l.spento) return; const d = distanza(c, p); if (d < dm) { dm = d; m = c; } });
   return m ? {x: m.x, y: m.y, preso: true} : {...p};
 }
-// Un tubo si attacca a un irrigatore, a un punto di un altro tubo, o a metà di una
+// Un tubo si attacca a un irrigatore, a un pozzetto, a un punto di un altro tubo, o a metà di una
 // linea: è lì che va il T.
 function agganciaTubo(p){
   let m = null, dm = VICINO + 2;
   mappa.irrigatori.forEach(i => { const d = distanza(i, p); if (d < dm) { dm = d; m = {x: i.x, y: i.y, irr: i.id}; } });
+  mappa.pozzetti.forEach(z => { const d = distanza(z, p); if (d < dm) { dm = d; m = {x: z.x, y: z.y, poz: z.id}; } });
   if (m) return m;
   dm = VICINO;
   const linee = mappa.tubi.map(t => t.punti).concat(inCorso && inCorso.punti ? [inCorso.punti] : []);
@@ -2009,6 +2033,18 @@ function agganciaTubo(p){
   return m || {x: p.x, y: p.y};
 }
 
+// Il pozzetto si può fissare anche dopo aver tirato i tubi: lasciato vicino a un loro
+// punto ci va sopra, e quei tubi da lì in poi lo seguono.
+function posaPozzetto(p){
+  const liberi = mappa.tubi.flatMap(t => t.punti).filter(q => !q.irr && !q.poz);
+  let m = null, dm = VICINO;
+  liberi.forEach(q => { const d = distanza(q, p); if (d < dm) { dm = d; m = q; } });
+  const z = {id: nuovoIdMappa(), x: m ? m.x : p.x, y: m ? m.y : p.y};
+  mappa.pozzetti.push(z);
+  liberi.filter(q => q.x === z.x && q.y === z.y).forEach(q => { q.poz = z.id; });
+  return z;
+}
+
 /* ── Il mouse ── */
 
 function scegliStrumento(s){
@@ -2016,11 +2052,12 @@ function scegliStrumento(s){
   if (inCorso && inCorso.punti) finisciTubo();
   inCorso = null; strumento = s;
   if (s === 'tubo') scelti.clear();
-  if (s !== 'scegli') tuboScelto = 0;
+  if (s !== 'scegli') { tuboScelto = 0; pozzettoScelto = 0; }
+  if (s === 'pozzetto') scelti.clear();
   if (s === 'irrigatore') scelti.clear();
   document.querySelectorAll('#strumenti [data-strumento]').forEach(b => {
     b.classList.toggle('acceso', b.dataset.strumento === s);
-    b.disabled = !mappa.mpu && ['irrigatore', 'tubo'].includes(b.dataset.strumento);
+    b.disabled = !mappa.mpu && ['irrigatore', 'pozzetto', 'tubo'].includes(b.dataset.strumento);
     b.title = b.disabled ? 'Prima la scala' : '';
   });
   disegnaMappa(); disegnaPannello();
@@ -2077,12 +2114,25 @@ $('tela').addEventListener('pointerdown', e => {
   if (su('punto')) {
     const t = mappa.tubi.find(q => q.id === tuboScelto), k = Number(su('punto').dataset.punto), da = t.punti[k];
     // Le derivazioni che partono da quel punto vengono con lui.
-    trascina = {cosa: 'punto', prima, punti: mappa.tubi.flatMap(q => q.punti).filter(q => !q.irr && q.x === da.x && q.y === da.y)};
+    trascina = {cosa: 'punto', prima, punti: mappa.tubi.flatMap(q => q.punti).filter(q => !q.irr && !q.poz && q.x === da.x && q.y === da.y)};
     return;
+  }
+  if (su('pozzetto')) {
+    pozzettoScelto = Number(su('pozzetto').dataset.pozzetto); scelti.clear(); tuboScelto = 0;
+    const z = pozzettoDi(pozzettoScelto);
+    trascina = {cosa: 'pozzetto', prima, da: p, z, x: z.x, y: z.y};
+    disegnaMappa(); disegnaPannello(); return;
+  }
+  if (strumento === 'pozzetto') {
+    ricordaMappa(prima);
+    const z = posaPozzetto(p); pozzettoScelto = z.id;
+    // Tenendo premuto lo si aggiusta subito, senza cambiare strumento.
+    trascina = {cosa: 'pozzetto', da: p, z, x: z.x, y: z.y, posato: true};
+    disegnaMappa(); return;
   }
   if (su('irr')) {
     const id = Number(su('irr').dataset.irr);
-    tuboScelto = 0;
+    tuboScelto = 0; pozzettoScelto = 0;
     if (e.shiftKey) { scelti.has(id) ? scelti.delete(id) : scelti.add(id); }
     else {
       if (!scelti.has(id)) scelti = new Set([id]);
@@ -2101,9 +2151,9 @@ $('tela').addEventListener('pointerdown', e => {
     $('mappaMsg').textContent = '';
     disegnaMappa(); return;
   }
-  if (su('tubo')) { tuboScelto = Number(su('tubo').dataset.tubo); scelti.clear(); disegnaMappa(); disegnaPannello(); return; }
+  if (su('tubo')) { tuboScelto = Number(su('tubo').dataset.tubo); scelti.clear(); pozzettoScelto = 0; disegnaMappa(); disegnaPannello(); return; }
   if (e.shiftKey) { trascina = {cosa: 'riquadro', da: p}; return; }
-  if (scelti.size || tuboScelto) { scelti.clear(); tuboScelto = 0; disegnaPannello(); disegnaMappa(); }
+  if (scelti.size || tuboScelto || pozzettoScelto) { scelti.clear(); tuboScelto = 0; pozzettoScelto = 0; disegnaPannello(); disegnaMappa(); }
   vaVista();
 });
 $('tela').addEventListener('pointermove', e => {
@@ -2116,6 +2166,10 @@ $('tela').addEventListener('pointermove', e => {
     if (!t.mosso && distanza(p, t.da) < 4) return;
     t.mosso = true;
     t.dove.forEach(d => { d.i.x = d.x + p.x - t.da.x; d.i.y = d.y + p.y - t.da.y; });
+  }
+  if (t.cosa === 'pozzetto') {
+    if (!t.mosso && distanza(p, t.da) < 4) return;
+    t.mosso = true; t.z.x = t.x + p.x - t.da.x; t.z.y = t.y + p.y - t.da.y;
   }
   if (t.cosa === 'punto') { t.mosso = true; t.punti.forEach(q => { q.x = p.x; q.y = p.y; }); }
   if (t.cosa === 'maniglia') {
@@ -2142,7 +2196,7 @@ function finisciTrascina(){
   if (t.cosa === 'riquadro') {
     const [a, b] = [t.da, cursore];
     mappa.irrigatori.forEach(i => { if (i.x >= Math.min(a.x, b.x) && i.x <= Math.max(a.x, b.x) && i.y >= Math.min(a.y, b.y) && i.y <= Math.max(a.y, b.y)) scelti.add(i.id); });
-    tuboScelto = 0; disegnaMappa(); disegnaPannello(); return;
+    tuboScelto = 0; pozzettoScelto = 0; disegnaMappa(); disegnaPannello(); return;
   }
   if (t.mosso && t.prima) ricordaMappa(t.prima);
   // Il prossimo nasce come l'ultimo regolato: lungo un bordo sono tutti uguali.
@@ -2157,7 +2211,7 @@ $('tela').addEventListener('wheel', e => { e.preventDefault(); const p = puntoMo
 document.addEventListener('keydown', e => {
   if (!mappa.sfondo || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); annullaMappa(); return; }
-  if (e.key === 'Delete' || e.key === 'Backspace') { if (inCorso || scelti.size || tuboScelto) e.preventDefault(); if (inCorso) annullaMappa(); else eliminaScelti(); }
+  if (e.key === 'Delete' || e.key === 'Backspace') { if (inCorso || scelti.size || tuboScelto || pozzettoScelto) e.preventDefault(); if (inCorso) annullaMappa(); else eliminaScelti(); }
   if ((e.key === 'Enter' && e.target.tagName !== 'BUTTON') || e.key === 'Escape') {
     if (inCorso && inCorso.punti) finisciTubo();
     else if (e.key === 'Escape') { if (inCorso) { inCorso = null; disegnaMappa(); } else scegliStrumento('scegli'); }
@@ -2170,13 +2224,15 @@ function scriviStatoMappa(p){
     `Qui: ${plurale(sotto.length, 'irrigatore', 'irrigatori')}, ${fmt(Math.round(sotto.reduce((s, [, f]) => s + pioggiaIrr(f), 0)))} mm l'ora se vanno tutti lo stesso tempo.`;
 }
 function eliminaScelti(){
-  if (!scelti.size && !tuboScelto) return;
+  if (!scelti.size && !tuboScelto && !pozzettoScelto) return;
   ricordaMappa();
-  // Il tubo che passava di lì resta, col punto fermo dove stava l'irrigatore.
-  mappa.tubi.forEach(t => t.punti.forEach(p => { if (scelti.has(p.irr)) { const i = irrDi(p.irr); p.x = i.x; p.y = i.y; delete p.irr; } }));
+  // Il tubo che passava di lì resta, col punto fermo dove stava l'irrigatore o il pozzetto.
+  mappa.tubi.forEach(t => t.punti.forEach(p => { if (scelti.has(p.irr)) { const i = irrDi(p.irr); p.x = i.x; p.y = i.y; delete p.irr; }
+    if (p.poz && p.poz === pozzettoScelto) { const z = pozzettoDi(p.poz); p.x = z.x; p.y = z.y; delete p.poz; } }));
+  mappa.pozzetti = mappa.pozzetti.filter(z => z.id !== pozzettoScelto);
   mappa.irrigatori = mappa.irrigatori.filter(i => !scelti.has(i.id));
   mappa.tubi = mappa.tubi.filter(t => t.id !== tuboScelto);
-  scelti.clear(); tuboScelto = 0;
+  scelti.clear(); tuboScelto = 0; pozzettoScelto = 0;
   sincronizzaMappa();
 }
 
@@ -2218,12 +2274,15 @@ function disegnaPannello(){
     <p class="small">Clicca un capo e poi l'altro della linea che conosci. Più è lunga, meno pesa un clic impreciso: se hai un muro di 12 m, usa quello.${mappa.mpu ? '<br>Adesso ' + misuraDisegno() + '.' : ''}</p>`;
   else if (strumento === 'irrigatore') h = `<h3>Prossimo irrigatore</h3>${campiIrrigatore(prossimo)}
     <p class="small">Clicca dove va. Tenendo premuto e tirando decidi da che parte guarda. I pallini bianchi allargano l'arco, quello ocra lo gira.</p>`;
+  else if (strumento === 'pozzetto') h = `<h3>Fissa il pozzetto</h3>
+    <p class="small">Clicca dove va: è il quadrato con la P. I tubi ci si attaccano, e se poi lo sposti lo seguono. Se i tubi ci sono già, cliccalo sul punto da cui partono.</p>${pozzettoScelto ? togli : ''}`;
   else if (strumento === 'tubo') h = `<h3>Tira un tubo</h3>${campiTubo(prossimoTubo)}
     <p class="small">Un clic per ogni punto, doppio clic o Invio per finire, Canc per togliere l'ultimo. ${prossimoTubo.tipo === 'settore'
-      ? 'Gli irrigatori che colleghi prendono il settore della linea.' : ''} Il tubo si attacca da solo a irrigatori e altri tubi.</p>`;
+      ? 'Gli irrigatori che colleghi prendono il settore della linea.' : ''} Il tubo si attacca da solo a pozzetto, irrigatori e altri tubi.</p>`;
   else if (lista.length) h = `<h3>${lista.length === 1 ? 'Irrigatore scelto' : lista.length + ' irrigatori scelti'}</h3>${campiIrrigatore(lista[0], lista.length > 1)}${togli}`;
+  else if (pozzettoScelto) h = `<h3>Pozzetto scelto</h3><p class="small">Trascinalo per spostarlo: i tubi attaccati lo seguono.</p>${togli}`;
   else if (t) h = `<h3>Tubo scelto · ${fmt(lunghezzaPunti(t.punti))} m</h3>${campiTubo(t)}${togli}`;
-  else h = `<h3>Seleziona</h3><p class="small">Clicca un irrigatore o un tubo per cambiarlo, trascinalo per spostarlo. Con Maiusc ne scegli più d'uno, anche tirando un riquadro. Trascina lo sfondo per muoverti, la rotella ingrandisce.</p>`;
+  else h = `<h3>Seleziona</h3><p class="small">Clicca un irrigatore, un pozzetto o un tubo per cambiarlo, trascinalo per spostarlo. Con Maiusc ne scegli più d'uno, anche tirando un riquadro. Trascina lo sfondo per muoverti, la rotella ingrandisce.</p>`;
   $('mappaStrumento').innerHTML = h;
 }
 function disegnaConti(){
@@ -2241,7 +2300,7 @@ function disegnaConti(){
     return `<div class="largo"><label for="mat-${tipo}">${TIPI_TUBO[tipo]}: ${fmt(m[tipo])} m</label><select id="mat-${tipo}" data-materiale="${tipo}">
       ${tubi.some(x => chiaveMateriale(x) === k) ? '' : `<option value="">${esc(ora.descrizione)}</option>`}
       ${tubi.map(x => `<option value="${esc(chiaveMateriale(x))}"${chiaveMateriale(x) === k ? ' selected' : ''}>${esc(x.descrizione)}</option>`).join('')}</select></div>`; };
-  $('mappaConti').innerHTML = `<h3>${plurale(mappa.irrigatori.length, 'irrigatore', 'irrigatori')} · ${plurale(chiavi.length, 'settore', 'settori')}</h3>` +
+  $('mappaConti').innerHTML = `<h3>${plurale(mappa.irrigatori.length, 'irrigatore', 'irrigatori')} · ${plurale(chiavi.length, 'settore', 'settori')}${mappa.pozzetti.length ? ' · ' + plurale(mappa.pozzetti.length, 'pozzetto', 'pozzetti') : ''}</h3>` +
     (chiavi.length ? `<table><thead><tr><th>Settore</th><th class="r">Irrig.</th><th class="r">l/min</th><th class="r">Tubo</th></tr></thead><tbody>${chiavi.map(s =>
       `<tr><td><span class="quadretto" style="background:${coloreSettore(s)}"></span>${esc(s)}</td><td class="r num">${per[s].n}</td>
         <td class="r num"${disp && per[s].q > disp ? ' style="color:var(--over);font-weight:600" title="Supera la portata disponibile"' : ''}>${fmt(per[s].q)}</td>
@@ -2310,8 +2369,9 @@ $('mappaAdatta').onclick = adattaVista;
 $('mappaApri').onclick = () => $('mappaFile').click();
 $('mappaFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) return caricaMappa(f); };
 $('mappaTogli').onclick = () => {
-  if ((mappa.irrigatori.length || mappa.tubi.length) &&
-    !confirm('Togliere la mappa, con i suoi irrigatori e i suoi tubi? Le righe scritte a mano nella tabella restano.')) return;
+  if ((mappa.irrigatori.length || mappa.tubi.length || mappa.pozzetti.length) &&
+    !confirm('Togliere la mappa, con i suoi irrigatori, pozzetti e tubi? Le righe scritte a mano nella tabella restano.')) return;
+  mappaIntera(false);
   apriMappa(null); mappaDaSalvare = false;
 };
 $('qdisp').addEventListener('input', disegnaConti);
@@ -2334,15 +2394,47 @@ function apriMappa(d){
     mappa.irrigatori = (d.irrigatori || []).map(i => ({id: n(i.id), settore: n(i.settore) || 1, serie: String(i.serie || ''), modello: String(i.modello || ''),
       arco: String(i.arco || ''), gradi: n(i.gradi), giro: n(i.giro), x: n(i.x), y: n(i.y)}));
     mappa.tubi = (d.tubi || []).filter(t => TIPI_TUBO[t.tipo]).map(t => ({id: n(t.id), tipo: t.tipo, settore: n(t.settore) || 1,
-      punti: (t.punti || []).map(p => ({x: n(p.x), y: n(p.y), ...(p.irr ? {irr: n(p.irr)} : {})}))}));
+      punti: (t.punti || []).map(p => ({x: n(p.x), y: n(p.y), ...(p.irr ? {irr: n(p.irr)} : {}), ...(p.poz ? {poz: n(p.poz)} : {})}))}));
+    mappa.pozzetti = (d.pozzetti || []).map(z => ({id: n(z.id), x: n(z.x), y: n(z.y)}));
   }
-  scelti.clear(); tuboScelto = 0; inCorso = null; storiaMappa = []; mappaDaSalvare = false;
+  scelti.clear(); tuboScelto = 0; pozzettoScelto = 0; inCorso = null; storiaMappa = []; mappaDaSalvare = false;
   $('mappaMsg').textContent = '';
   disegnaSfondo(); mostraMappa();
   if (mappa.sfondo) { adattaVista(); scegliStrumento(mappa.mpu ? 'scegli' : 'scala'); }
   sincronizzaMappa();
 }
-new ResizeObserver(() => { if (mappa.sfondo) disegnaMappa(); }).observe($('tela'));
+
+/* ── Schermo intero ──
+   Riempie la finestra e, dove il browser lo permette, tutto lo schermo. Esc serve già a
+   finire un tubo: dove si può lo si tiene per quello, e si esce col bottone (o tenendo
+   premuto Esc, che il browser non lascia togliere a nessuno). */
+function mappaIntera(si){
+  const s = document.querySelector('section.mappa');
+  if (s.classList.contains('intera') === si) return;
+  s.classList.toggle('intera', si);
+  $('mappaIntera').textContent = si ? '✕ Riduci' : '⛶ Schermo intero';
+  $('mappaIntera').classList.toggle('acceso', si);
+  if (si && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen()
+    .then(() => navigator.keyboard && navigator.keyboard.lock && navigator.keyboard.lock(['Escape'])).catch(() => {});
+  if (!si && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+$('mappaIntera').onclick = () => mappaIntera(!document.querySelector('section.mappa').classList.contains('intera'));
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) mappaIntera(false); });
+// Cambiata la misura della tela, quello che stava al centro ci resta, ingrandito quanto
+// lo spazio: a schermo intero e ritorno si ritrova la vista di prima.
+let misuraTela = null;
+new ResizeObserver(() => {
+  const r = $('tela').getBoundingClientRect(), prima = misuraTela, s = mappa.sfondo;
+  if (!r.width || !r.height) return;
+  misuraTela = {w: r.width, h: r.height, s};
+  if (!s) return;
+  if (prima && prima.s === s) {
+    const adatta = (w, h) => Math.min(w / (s.w || 1), h / (s.h || 1));
+    const k = adatta(r.width, r.height) / adatta(prima.w, prima.h);
+    vista = {s: vista.s * k, x: r.width / 2 - (prima.w / 2 - vista.x) * k, y: r.height / 2 - (prima.h / 2 - vista.y) * k};
+  }
+  disegnaMappa();
+}).observe($('tela'));
 
 // Quello che il preventivo legge: un documento con la sua versione, come il
 // rapportino fra telefono e ufficio. Due programmi che si scambiano un file senza

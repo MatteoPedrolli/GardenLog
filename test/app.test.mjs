@@ -7540,15 +7540,44 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
   const segue = await pagM.evaluate(() => metriTubi().settore);
   ok('spostato un irrigatore, il tubo lo segue e si accorcia', Math.abs(segue - 13) < .1, String(segue));
 
+  // Il pozzetto, fissato dove i tubi ci sono già: la principale e la linea del settore lo seguono.
+  await pagM.click('[data-strumento=pozzetto]');
+  await clicM(15.1, 5.05);
+  const pozzo = await pagM.evaluate(() => ({ n: mappa.pozzetti.length, legati: mappa.tubi.flatMap(t => t.punti).filter(p => p.poz === mappa.pozzetti[0].id).length }));
+  await pagM.click('[data-strumento=scegli]');
+  await tiraM(await dove(15, 5), await dove(13, 5));
+  const pozzoMosso = await pagM.evaluate(() => metriTubi());
+  ok('il pozzetto si fissa sul punto dei tubi, e spostandolo i tubi lo seguono',
+    pozzo.n === 1 && pozzo.legati === 2 && Math.abs(pozzoMosso.principale - 10) < .15 && Math.abs(pozzoMosso.settore - 15) < .15,
+    JSON.stringify([pozzo, pozzoMosso]));
+  await pagM.keyboard.press('Delete');
+  ok('tolto il pozzetto i tubi restano, e si può annullare', await pagM.evaluate(() => {
+    const m = metriTubi().principale, tolto = !mappa.pozzetti.length; annullaMappa();
+    return tolto && Math.abs(m - 10) < .15 && mappa.pozzetti.length === 1 && Math.abs(metriTubi().principale - m) < 1e-6; }));
+  // Schermo intero e ritorno: la mappa cresce, e tornando la vista è quella di prima.
+  const telaM = () => pagM.evaluate(() => { const r = document.getElementById('tela').getBoundingClientRect();
+    return { w: r.width, h: r.height, fondo: r.bottom, s: vista.s, x: vista.x, y: vista.y, finestra: innerHeight }; });
+  const ridotta = await telaM();
+  await pagM.click('#mappaIntera'); await pagM.waitForTimeout(400);
+  const grande = await telaM();
+  await pagM.click('[data-strumento=tubo]'); await clicM(1, 9); await clicM(2, 9); await pagM.keyboard.press('Enter');
+  const tuboGrande = await pagM.evaluate(() => { const p = mappa.tubi[mappa.tubi.length - 1].punti; const l = lunghezzaPunti(p); annullaMappa(); return l; });
+  await pagM.click('#mappaIntera'); await pagM.waitForTimeout(400);
+  const tornata = await telaM();
+  ok('a schermo intero la mappa riempie la finestra, ci si lavora, e tornando la vista è quella di prima',
+    ridotta.h < ridotta.finestra / 2 && grande.h > grande.finestra * .75 && grande.fondo <= grande.finestra && grande.s > ridotta.s * 1.2 &&
+    Math.abs(tuboGrande - 1) < .1 && Math.abs(tornata.h - ridotta.h) < 1 && Math.abs(tornata.s / ridotta.s - 1) < .01 && Math.abs(tornata.x - ridotta.x) < 2,
+    JSON.stringify([ridotta, grande, tornata, tuboGrande]));
+
   // Salvato e riaperto è lo stesso progetto; il disegno corretto e spostato in CAD tiene tutto al suo posto.
   const [scaricatoM] = await Promise.all([pagM.waitForEvent('download'), pagM.click('#save')]);
   const testoM = leggiFileI(await scaricatoM.path(), 'utf8');
-  const primaM = await pagM.evaluate(() => JSON.stringify([mappa.irrigatori, mappa.tubi, progettoPerIlPreventivo().materiali]));
+  const primaM = await pagM.evaluate(() => JSON.stringify([mappa.irrigatori, mappa.tubi, mappa.pozzetti, progettoPerIlPreventivo().materiali]));
   await pagM.reload({ waitUntil: 'load' });
   await pagM.setInputFiles('#openFile', { name: 'm.json', mimeType: 'application/json', buffer: Buffer.from(testoM) });
   await pagM.waitForFunction(() => mappa.irrigatori.length === 5);
   ok('il progetto con la mappa, salvato e riaperto, torna com\'era, senza righe doppie',
-    await pagM.evaluate(p => JSON.stringify([mappa.irrigatori, mappa.tubi, progettoPerIlPreventivo().materiali]) === p, primaM));
+    await pagM.evaluate(p => JSON.stringify([mappa.irrigatori, mappa.tubi, mappa.pozzetti, progettoPerIlPreventivo().materiali]) === p, primaM));
   ok('e l\'ufficio lo legge come prima', await pagU.evaluate(t => { const p = leggiProgettoIrrigazione(t);
     return p.settori.length === 2 && p.materiali.some(m => /linee dei settori/.test(m.descrizione)); }, testoM));
   // L'ala tirata sulla mappa: il nome dev'essere quello del listino, o il prezzo non si trova.

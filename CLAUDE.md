@@ -1280,6 +1280,13 @@ disegna ancora in CAD: qui non si disegnano muri.
   della linea. I metri, in pianta, più la scorta se la si scrive, vanno nei materiali
   (`materialiDaiTubi()`) sull'articolo scelto o su quello che il nome dice (`CERCA_TUBO`).
   L'ala tirata occupa il suo settore.
+- **Il pozzetto** (`pozzetti`, più d'uno se serve) è un punto fissato: i tubi ci si attaccano
+  (`poz`) e lo seguono, anche se lo si mette dopo di loro (`posaPozzetto()`). Dice **dove**,
+  non quanti: quanti ne vanno nei materiali lo dice ancora la regola del catalogo, o
+  ne uscirebbero due conti.
+- **Ridotta la mappa è bassa, a schermo intero prende tutto** (`mappaIntera()`), e la vista
+  segue lo spazio e torna com'era. Esc finisce un tubo: a schermo intero lo si blocca
+  (`keyboard.lock`), dove il browser lo permette, o uscirebbe a metà di una linea.
 - Tutto sta nel file di progetto, in `mappa`, disegno compreso; senza, il progetto non ha
   mappa, e `VERSIONE_PROGETTO` non è cambiata: l'ufficio non la legge. Chiudendo la pagina
   con la mappa da salvare il browser chiede.
