@@ -303,8 +303,9 @@ giorno dopo la home si rifà (`visibilitychange`): su iPhone chiudere sospende s
 restavano la data e i lavori di ieri.
 
 In **Prossimi** un riquadro per giorno, con l'ora o la mezza giornata a sinistra: dieci schede
-uguali con la data piccola in cima non dicevano dove finiva oggi. L'agenda è ancora senza
-**tipo di lavoro**, quindi senza disegni: metterlo vorrebbe dire pubblicarlo, e si chiede prima.
+uguali con la data piccola in cima non dicevano dove finiva oggi. L'agenda è senza
+**tipo di lavoro**, quindi senza disegni, ed è una decisione: chiesto, serve solo a chi pianifica, e
+metterlo vorrebbe dire pubblicarlo.
 
 Sopra, resta `#barra-stato`, una fascia scura alta quanto la barra di
 stato dell'iPhone: con `black-translucent` l'orologio è bianco, e sullo sfondo
