@@ -288,10 +288,23 @@ barra in basso, che va in quest'ordine: Home, Prossimi, Registro, Clienti,
 Impostazioni. Le voci sono in minuscolo: in maiuscolo cinque non ci
 stavano.
 
-Resta un **titoletto** piccolo, `#titoletto`, sulla stessa fascia scura: senza, si
-perdeva il segno di dove si è. Dice la pagina in una parola ed è alto la metà della
-barra di prima; sulla home non c'è, perché il riquadro con la data fa già da
+Resta un **titoletto**, `#titoletto`, sul fondo chiaro: senza, si perdeva il segno di dove
+si è. Dice la pagina in una parola; sulla home non c'è, perché data e saluto fanno già da
 testata.
+
+**La home risponde a «dove vado oggi».** C'erano i contatori di clienti, visite e prati, che
+non rispondevano a niente. Adesso: «Nuova visita», grande e scuro perché è quello di tutti i
+giorni; i lavori di **oggi** dall'agenda (`renderOggi()`), con l'ora; prenota, rilievo,
+conferimento, nuovo cliente; le ultime visite, che toccate portano a quella visita nel
+registro (`vaiAllaVisita()`). Senza lavori oggi si vede il primo giorno con qualcosa, e c'è
+scritto «oggi non **ne comincia** nessuno»: l'agenda dice quando un lavoro parte e non quanto
+dura, e dire «libero» sarebbe falso col secondo giorno di un lavoro lungo. Riaprendo l'app il
+giorno dopo la home si rifà (`visibilitychange`): su iPhone chiudere sospende soltanto, e
+restavano la data e i lavori di ieri.
+
+In **Prossimi** un riquadro per giorno, con l'ora o la mezza giornata a sinistra: dieci schede
+uguali con la data piccola in cima non dicevano dove finiva oggi. L'agenda è ancora senza
+**tipo di lavoro**, quindi senza disegni: metterlo vorrebbe dire pubblicarlo, e si chiede prima.
 
 Sopra, resta `#barra-stato`, una fascia scura alta quanto la barra di
 stato dell'iPhone: con `black-translucent` l'orologio è bianco, e sullo sfondo
@@ -2176,9 +2189,23 @@ Le due app usano la stessa palette. I verdi rimasti sul telefono — la pastigli
 del prato, quella della siepe — non sono cromia: dicono di che pianta si parla. Lo
 stesso vale per i **disegni dei settori** nella visita.
 
-**Lo stile nuovo comincia dalla visita**: fondo grigio chiaro, pulsanti bianchi col bordo
-sottile, scritte scure, colore solo nei disegni. Scelto fra quattro disegni di prova; provato
-in giardino, deve passare a home, clienti, registro e prossimi, che per ora sono di prima.
+**Lo stile del telefono**: fondo grigio chiaro (`--fondo`), riquadri e pulsanti bianchi col
+bordo sottile e senza ombre, scritte scure, un solo bottone scuro per schermata. **Il colore
+sta solo nei disegni dei settori** e negli stati; l'ocra dice che manca qualcosa. Scelto fra
+quattro disegni di prova, cominciato dalla visita e poi portato su tutta l'app del telefono;
+quella del capo e l'ufficio sono di prima.
+
+- **Due famiglie di disegni**: i settori, colorati, in `DISEGNI` (`disegno()`); i segni
+  dell'app — barra, bottoni —, in inchiostro, come `<symbol>` in cima alla pagina (`segno()`,
+  o `<use href="#s-…">` nel markup). Tutti di Lucide, dentro il file. Nei bottoni e nella
+  barra **niente emoji**: ogni telefono le disegna a modo suo. Restano negli avvisi.
+- Un elenco è **un riquadro solo con le righe divise** (`.elenco`, `.riga`), non una scheda
+  per riga. Il registro no: lì ogni visita ha i suoi bottoni.
+- Niente maiuscole piccole, e il grigio più chiaro è `--text-light`: al sole, sotto, non si
+  legge.
+- Le funzioni sono globali: due con lo stesso nome non danno errore, **vince l'ultima**. È
+  successo coi giorni dell'agenda, che uscivano senza data; il giro di prova adesso lo
+  controlla.
 
 **Niente corsivo e niente graziati.** I nomi dei clienti erano in Playfair Display,
 un graziato ad alto contrasto, e le note dell'agenda in corsivo: tutti e due si

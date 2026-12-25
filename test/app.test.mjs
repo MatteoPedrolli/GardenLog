@@ -50,10 +50,17 @@ try {
   await page.waitForTimeout(500);
   ok('avvio a freddo senza errori JavaScript', erroriJS.length === 0, erroriJS.join(' | '));
   ok('fasce di esempio create alla prima apertura', await page.evaluate(() => DB.fasce.length) === 3);
-  ok('statistiche a zero', (await page.textContent('#stat-clienti')) === '0');
+  // Due funzioni con lo stesso nome: vince l'ultima e nessuno se ne accorge. È
+  // successo coi giorni dell'agenda, che uscivano senza la data.
+  const doppie = await page.evaluate(async () => {
+    const testi = await Promise.all(['index.html', 'rapportino.js'].map(async f => (await fetch(f)).text()));
+    const nomi = [...testi.join('\n').matchAll(/^(?:async )?(?:function|const|let) ([\w$]+)/gm)].map(m => m[1]);
+    return nomi.filter((n, i) => nomi.indexOf(n) !== i);
+  });
+  ok('nessuna funzione è scritta due volte con lo stesso nome', doppie.length === 0, doppie.join());
 
   // ── nuovo cliente con prato ──
-  await page.click('.quick-card:nth-child(2)');
+  await page.click('.quick-card:has-text("Nuovo cliente")');
   await page.fill('#f-cliente-nome', 'Mario Rossi');
   await page.fill('#f-cliente-citta', 'Lavis');
   await page.click('#toggle-prato');
@@ -64,7 +71,6 @@ try {
   ok('cliente salvato', await page.evaluate(() => DB.clienti.length) === 1);
   ok('target azoto preso dalla fascia', await page.evaluate(() => DB.clienti[0].Target_N_g_m2_anno) == 25);
   ok('lista clienti aggiornata', (await page.textContent('#clienti-list')).includes('Mario Rossi'));
-  ok('contatore in home aggiornato', (await page.textContent('#stat-clienti')) === '1');
 
   // ── archivio concimi ──
   // Niente barra in alto: ripeteva il nome della pagina e il ＋ faceva quello che
@@ -91,7 +97,7 @@ try {
 
   // ── visita: fasce orarie e checklist ──
   await page.click('#nav-home');
-  await page.click('.quick-card:has-text("Nuova visita")');
+  await page.click('#page-home .bottone-grande');
   await page.fill('#f-visita-cliente-search', 'Mario');
   await page.waitForTimeout(200);
   await page.click('#visita-cliente-suggestions .suggestion-item');
@@ -736,7 +742,7 @@ try {
   // e due dicono *cosa* e *quanto* e lasciano all'ufficio *quanto vale*: è la
   // stessa divisione, e il motivo per cui qui non deve comparire un prezzo.
   await page.click('#nav-home');
-  await page.click('#page-home .quick-card:nth-child(4)');
+  await page.click('#page-home .quick-card:has-text("Rilievo")');
   await page.waitForTimeout(150);
   ok('dalla home si arriva ai rilievi', await page.evaluate(() => currentPage) === 'rilievi');
   await page.click('#page-rilievi .btn-primary');
@@ -1848,7 +1854,7 @@ try {
   await page.click('#btn-salva-cliente');
   await page.waitForTimeout(300);
   await page.click('#nav-home');
-  await page.click('.quick-card:has-text("Nuova visita")');
+  await page.click('#page-home .bottone-grande');
   await page.fill('#f-visita-cliente-search', 'Dall');
   await page.waitForTimeout(200);
   await page.click('#visita-cliente-suggestions .suggestion-item');
@@ -2195,9 +2201,29 @@ try {
     openVoceArchivio('settori', 'potature');
     r.inArchivio = document.getElementById('f-arch-Disegno').value;
     closeDrawer('overlay-archivio');
+    // Dalla home si arriva alla visita toccata, non in cima al registro.
+    // Con visite alte uno schermo: quella toccata va cercata, non è già sotto gli occhi.
+    const visiteVere = DB.visite;
+    DB.visite = visiteVere.map(v => ({ ...v, Note_visita: 'riga\n'.repeat(40) }));
+    renderHome(); renderVisite(); navTo('home');
+    const riga = [...document.querySelectorAll('#home-visite-list .riga')].at(-1);
+    riga.click();
+    const arrivo = document.querySelector('.visit-card.cercata');
+    const doveSta = arrivo && arrivo.getBoundingClientRect();
+    r.arrivo = currentPage === 'visite' && !!arrivo && arrivo.textContent.includes(riga.querySelector('b').textContent) &&
+      doveSta.top < innerHeight && doveSta.bottom > 0 && document.getElementById('content').scrollTop > 0;
+    DB.visite = visiteVere; renderVisite();
+    // Nei bottoni e nella barra i segni sono dell'app: le emoji ognuno le vede a modo suo.
+    r.emoji = ['home', 'prossimi', 'visite', 'clienti', 'rilievi', 'dati'].flatMap(p => { navTo(p);
+      return [...document.querySelectorAll('.page.active button, #navbar button')].filter(b => /\p{Extended_Pictographic}/u.test(b.textContent)).map(b => b.textContent.trim()); });
+    // Ogni segno ha il suo simbolo, o al suo posto resta un vuoto.
+    r.segniVuoti = [...document.querySelectorAll('use')].map(u => u.getAttribute('href')).filter(h => !document.querySelector(h));
     r.barra = [...document.querySelectorAll('#navbar .nav-item')].map(b => b.id.slice(4)).join();
     return r;
   });
+  ok('dalle ultime visite in home si arriva a quella toccata', lavori.arrivo);
+  ok('bottoni e barra senza emoji, e nessun segno vuoto', !lavori.emoji.length && !lavori.segniVuoti.length,
+    lavori.emoji.join('|') + ' ' + lavori.segniVuoti.join());
   ok('«Di solito qui» propone i lavori di quel cliente, contati per visite', lavori.soliti === 'Di solito qui: Taglio prato,Piantumazione', lavori.soliti);
   ok('toccato, il lavoro nasce nel settore di allora e il pulsante resta dov\'era',
     lavori.nelSuoSettore === 'siepe' && lavori.restaAlSuoPosto === 'Taglio prato,Piantumazione ✓', JSON.stringify(lavori));
@@ -4734,13 +4760,17 @@ try {
     navTo('prossimi');
     return { esito, quanti: DB.agenda?.appuntamenti.length || 0,
       atteso: DB.agenda?.appuntamenti[0]
-        ? etichettaMezzaGiornata(DB.agenda.appuntamenti[0].giorno, DB.agenda.appuntamenti[0].mezza) : '—',
+        ? giornoScritto(DB.agenda.appuntamenti[0].giorno) : '—',
+      primo: DB.agenda?.appuntamenti[0]?.giorno,
+      giorni: document.querySelectorAll('#agenda-list .giorno-agenda').length,
+      attesi: new Set(DB.agenda?.appuntamenti.map(a => a.giorno)).size,
       schermo: document.getElementById('agenda-list').innerHTML };
   }, CONSEGNA);
   ok('il telefono scarica l\'agenda scritta dall\'ufficio',
     scaricata.esito === true && scaricata.quanti === 10, JSON.stringify(scaricata.esito));
   ok('e la mostra con giorno, cliente e note',
-    scaricata.schermo.includes(scaricata.atteso) &&
+    scaricata.schermo.includes(scaricata.atteso) && scaricata.atteso.includes(String(Number(scaricata.primo.slice(8)))) &&
+    scaricata.giorni === scaricata.attesi &&
     scaricata.schermo.includes('Pomeriggio') &&
     scaricata.schermo.includes('chiedere della chiave del cancello'),
     scaricata.atteso + ' | ' + scaricata.schermo.slice(0, 160));
@@ -4758,6 +4788,36 @@ try {
   });
   ok('sul telefono l\'agenda parte da oggi, non dal giorno in cui è stata scritta',
     !daOggi.passato && daOggi.futuri, JSON.stringify(daOggi));
+
+  // La home dice dove si va oggi; senza niente oggi, il primo giorno con qualcosa. E
+  // non dice «libero»: un lavoro partito ieri e lungo tre giorni in agenda non c'è.
+  const casa = await page.evaluate(() => {
+    const prima = DB.agenda, r = {};
+    const fra = n => { const d = new Date(); d.setDate(d.getDate() + n); return dataISO(d); };
+    const testo = () => document.getElementById('home-agenda-titolo').textContent + ' | ' + document.getElementById('home-agenda').textContent.replace(/\s+/g, ' ');
+    const con = appuntamenti => { DB.agenda = { ...prima, appuntamenti }; renderAgenda(); return testo(); };
+    const a = (giorno, cliente, ora = '') => ({ giorno, mezza: 'pomeriggio', ora, cliente, note: 'nota <b>di prova</b>' });
+    r.oggi = con([a(fra(-1), 'Di ieri'), a(fra(0), 'Primo', '14:30'), a(fra(0), 'Secondo'), a(fra(2), 'Terzo')]);
+    r.dopo = con([a(fra(2), 'Terzo')]);
+    r.niente = con([]);
+    r.grassetti = (() => { con([a(fra(0), 'Primo')]); return document.querySelectorAll('#home-agenda small b, #agenda-list small b').length; })();
+    DB.agenda = null; renderAgenda(); r.mai = testo();
+    DB.agenda = prima; renderAgenda();
+    // Riaperta il mattino dopo, l'app sospesa non deve mostrare i lavori di ieri.
+    document.getElementById('testata-data').textContent = 'ieri'; giornoMostrato = fra(-1); agendaScaricataA = Date.now();
+    document.dispatchEvent(new Event('visibilitychange'));
+    r.risveglio = document.getElementById('testata-data').textContent;
+    return r;
+  });
+  ok('la home dice i lavori di oggi, con l\'ora, e non quelli di ieri o di dopodomani',
+    casa.oggi.startsWith('Oggi |') && casa.oggi.includes('14:30') && casa.oggi.includes('Primo') && casa.oggi.includes('Pomeriggio') &&
+    casa.oggi.includes('Secondo') && !casa.oggi.includes('Di ieri') && !casa.oggi.includes('Terzo'), casa.oggi);
+  ok('senza lavori oggi mostra il primo giorno con qualcosa, e lo dice',
+    casa.dopo.startsWith('Prossimo giorno · ') && casa.dopo.includes('Oggi non ne comincia nessuno') && casa.dopo.includes('Terzo'), casa.dopo);
+  ok('un\'agenda vuota e una mai scaricata non si somigliano',
+    casa.niente.includes('Niente in programma') && casa.mai.includes('scaricali da Prossimi'), casa.niente + ' / ' + casa.mai);
+  ok('le note dell\'agenda restano testo', casa.grassetti === 0);
+  ok('riaperta il giorno dopo, la home si rifà', casa.risveglio !== 'ieri', casa.risveglio);
 
   // Con la chiave, accanto a ogni appuntamento via e telefono, da toccare per
   // chiamare. Senza, la pagina dice da dove arrivano.
