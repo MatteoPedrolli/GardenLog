@@ -419,22 +419,30 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
 .lavoro + .lavoro { border-top: 1px solid #eceee8; }
 .lavoro-testa, .lavoro-altro { display: flex; align-items: center; gap: 8px; }
 .lavoro-testa { min-height: 46px; }
-.lavoro-altro { padding: 6px 8px 4px 39px; }
+.lavoro-altro { padding: 4px 8px 8px 39px; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
+/* Ogni casella ha il suo nome sopra: pianta, numero e prezzo in fila, coi soli
+   suggerimenti dentro, una volta scritti non dicevano più che cosa fossero. */
+.lavoro-campo { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lavoro-campo.intero { flex: 1 1 100%; }
+.lavoro-campo > span:first-child { font-size: 0.8rem; font-weight: 600; color: var(--text-mid); }
+.lavoro-campo .casella { display: flex; align-items: center; gap: 6px; }
+.lavoro-altro .pesato-check { min-height: 44px; font-size: 0.85rem; }
+.lavoro-altro .pesato-tag { margin-bottom: 10px; }
 .lavoro-nome { flex: 1; min-width: 0; font-weight: 700; font-size: 0.95rem; line-height: 1.25; overflow-wrap: anywhere; padding-left: 3px; }
 .lavoro-nome small { display: block; font-weight: 500; font-size: 0.8rem; color: var(--text-mid); margin-top: 2px; }
 /* Mai sotto i 16 px: l'iPhone ingrandisce la pagina entrando in un campo più piccolo. */
 .lavoro input[type=text], .lavoro select { height: 44px; min-width: 0; border: 1px solid transparent; border-radius: 12px;
   background: var(--fondo-campo); color: var(--text); font-family: var(--font-body); font-size: 16px; padding: 0 10px; }
 .lavoro input[type=text]:focus, .lavoro select:focus { outline: none; border-color: var(--inchiostro-tenue); }
+.lavoro .lavoro-campo input.quanti { width: 92px; }
 .lavoro input.quanti { width: 70px; flex: none; text-align: center; font-weight: 700; font-size: 17px; padding: 0 4px; }
 .lavoro .quanti::placeholder { font-size: 13px; font-weight: 700; color: var(--manca); opacity: 1; }
-.lavoro .largo { flex: 1; }
-.lavoro input.prezzo { width: 84px; flex: none; text-align: right; }
+.lavoro .largo { width: 100%; }
+.lavoro input.prezzo { width: 92px; flex: none; text-align: center; }
 .lavoro .unita { flex: none; min-width: 20px; font-size: 0.85rem; color: var(--text-mid); }
 .lavoro select.unita { width: 76px; color: var(--text); }
 .lavoro .togli { flex: none; width: 40px; height: 44px; border: none; background: none; color: var(--text-mid); font-size: 1.05rem; cursor: pointer; }
 .lavoro.manca { background: #fff3d1; }
-.lavoro.manca .lavoro-nome small { color: var(--manca); font-weight: 700; }
 .lavoro.manca input, .lavoro.manca select { background: var(--white); }
 /* Tratteggiato come il prezzo che aspetta in ufficio: il colore da solo non basta. */
 .lavoro.manca .vuoto { border: 2px dashed #a66a00; }
@@ -541,6 +549,7 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
 .conto-riepilogo { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--text-mid); }
 .conto-riepilogo-titolo { padding: 2px 0 4px; color: var(--inchiostro-tenue); font-weight: 500; }
 .conto-riepilogo ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.riepilogo-voce small { display: block; color: var(--text-mid); font-size: 0.78rem; }
 .riepilogo-voce { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--border); }
 .conto-voce { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; font-weight: 500; }
 .conto-numeri { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
@@ -1959,9 +1968,11 @@ function etichetteOperazioni(ops) {
   const etichetta = o => `<span class="op-tag">${suo(o)}${perValore(o.Tipo_operazione)}${o.Descrizione?' – '+perValore(o.Descrizione):''}</span>`;
   let html = altre.map(etichetta).join('');
   if (piante.length) {
+    // «5 piante» solo se si contano a numero: con «cassette» in Archivi sono cassette.
+    const unitaPiante = piante.every(o => o.Unita && stessaUnita(o.Unita, piante[0].Unita)) && !stessaUnita(piante[0].Unita, 'n') ? piante[0].Unita : '';
     const quante = piante.reduce((s, o) => s + (parseFloat(o.Quantita) || 0), 0);
     html += `<details class="op-piante"><summary class="op-tag">${suo(piante[0])}${perValore(piante[0].Tipo_operazione || 'Piantumazione')}` +
-      `${quante ? ' · ' + formattaQuantita(quante) + (quante === 1 ? ' pianta' : ' piante') : ''} ▾</summary>` +
+      `${quante ? ' · ' + formattaQuantita(quante) + ' ' + perValore(unitaPiante || (quante === 1 ? 'pianta' : 'piante')) : ''} ▾</summary>` +
       `<div class="op-piante-elenco">${piante.map(o =>
         `<div>${o.Quantita ? perValore(formattaQuantita(o.Quantita)) + ' × ' : ''}${perValore(o.Descrizione || 'pianta senza nome')}</div>`).join('')}</div></details>`;
   }
@@ -2537,9 +2548,9 @@ const haDettaglio = tipo => ePiantumazione(tipo) ||
   ['concime', 'semente', 'fitofarmaco', 'quantita'].includes(tipo.dettaglio) || isSi(tipo.ChiedeCosa);
 
 const PRODOTTI_OPERAZIONE = {
-  concime:     { coll:'concimi',     id:'ConcimeID',     nome:'Concime' },
-  semente:     { coll:'sementi',     id:'SementeID',     nome:'Nome_commerciale' },
-  fitofarmaco: { coll:'fitofarmaci', id:'FitofarmacaID', nome:'Nome_commerciale' },
+  concime:     { coll:'concimi',     id:'ConcimeID',     nome:'Concime', etichetta:'Che concime' },
+  semente:     { coll:'sementi',     id:'SementeID',     nome:'Nome_commerciale', etichetta:'Che semente' },
+  fitofarmaco: { coll:'fitofarmaci', id:'FitofarmacaID', nome:'Nome_commerciale', etichetta:'Che prodotto' },
 };
 
 // ── I DISEGNI DEI SETTORI ──
@@ -2595,22 +2606,27 @@ function cosaMancaOperazione(o) {
   return mancano;
 }
 
-function scriviMancanze(mancano) {
-  if (!mancano.length) return '';
-  const articolo = { prodotto: 'il prodotto', peso: 'il peso' };
-  return mancano.length === 1 ? 'Manca ' + (articolo[mancano[0]] || 'la ' + mancano[0]) : 'Mancano ' + mancano.join(' e ');
-}
-
 function settoreDelLavoro(o) {
   const id = o.TipoID ? settoreDiOperazione(o) : o.Settore;
   return settoriVisita().find(s => s.SettoreID === id) || null;
 }
 
-const sottoIlLavoro = o => scriviMancanze(cosaMancaOperazione(o)) ||
-  settoreDelLavoro(o)?.Nome || (o.Settore && o.SettoreNome) || 'Altro';
+// Sotto il nome c'è il settore e basta. Per un po' lì c'era «Mancano pianta e
+// quantità»: con un nome sopra ogni casella e il tratteggio su quelle vuote era la
+// stessa cosa detta due volte.
+const sottoIlLavoro = o => settoreDelLavoro(o)?.Nome || (o.Settore && o.SettoreNome) || 'Altro';
 
-// Una riga per lavoro: nome, quantità, unità e ✕. Sotto, solo quello che quel lavoro
-// chiede in più: un taglio prato non chiede niente, una concimazione il prodotto.
+// Una casella col suo nome sopra.
+const campoLavoro = (nome, dentro, intero) =>
+  `<label class="lavoro-campo${intero ? ' intero' : ''}"><span>${perValore(nome)}</span><span class="casella">${dentro}</span></label>`;
+
+// L'unità di un lavoro: quella che parte per il conto. Le piante qui dicevano sempre
+// «n», anche con un'altra unità in Archivi, e nel conto arrivava l'altra.
+const unitaDelLavoro = (o, tipo) => o.Unita || (tipo && tipo.Unita) || '';
+
+// Una riga per lavoro: nome e ✕, e la quantità accanto se è l'unica cosa da scrivere.
+// Se quel lavoro chiede altro — la pianta, il concime — le caselle vanno tutte sotto,
+// ognuna col suo nome: un taglio prato non chiede niente, una concimazione il prodotto.
 function rigaLavoro(o) {
   const i = pendingOperazioni.indexOf(o);
   const tipo = o.TipoID ? tipoDi(o.TipoID) : null;
@@ -2621,42 +2637,46 @@ function rigaLavoro(o) {
   const vuoto = cosa => mancano.includes(cosa) ? ' vuoto' : '';
   const verde = !!tipo && tipo.VoceID === VOCE_VERDE;
   const altro = [];
-  if (pianta) {
-    // Il prezzo delle piante si scrive qui, ed è l'unico: sta sull'etichetta del
-    // vaso, e in ufficio per saperlo bisognerebbe andare in vivaio. Tutto il resto
-    // del listino resta dell'ufficio.
-    altro.push(`<input type="text" class="largo${vuoto('pianta')}" data-cosa="pianta" placeholder="Pianta" value="${perValore(o.Descrizione)}" oninput="modificaOperazione(${i}, 'Descrizione', this.value)" aria-label="pianta">`);
-    altro.push(`<input type="text" inputmode="decimal" class="prezzo" placeholder="€ cad." value="${perValore(formattaQuantita(o.Prezzo))}" oninput="modificaOperazione(${i}, 'Prezzo', this.value.replace(',', '.'))" aria-label="prezzo di una">`);
-  }
-  if (e) {
-    altro.push(`<select class="largo${vuoto('prodotto')}" data-cosa="prodotto" onchange="modificaOperazione(${i}, '${e.id}', this.value)" aria-label="prodotto"><option value="">– prodotto –</option>${DB[e.coll].map(p =>
-      `<option value="${perValore(p[e.id])}" ${o[e.id] == p[e.id] ? 'selected' : ''}>${perValore(p[e.nome])}</option>`).join('')}</select>`);
-  }
-  if (aMano || (tipo && isSi(tipo.ChiedeCosa))) {
-    const campo = aMano ? 'Tipo_operazione' : 'Descrizione';
-    altro.push(`<input type="text" class="largo${vuoto('descrizione')}" data-cosa="descrizione" placeholder="Cosa" value="${perValore(o[campo])}" oninput="modificaOperazione(${i}, '${campo}', this.value)" aria-label="cosa">`);
-  }
-  if (aMano) {
-    altro.push(`<select class="unita" onchange="modificaOperazione(${i}, 'Unita', this.value)" aria-label="unità">
-      ${UNITA_RILIEVO.map(u => `<option value="${perValore(u)}"${u === o.Unita ? ' selected' : ''}>${perValore(u)}</option>`).join('')}</select>`);
-  }
-  if (verde) altro.push(spuntaPesato(o, `modificaOperazione(${i}, 'Pesato', this.checked ? 'Sì' : '')`));
-  // Due concimi diversi sullo stesso prato, dodici lauri e tre aceri.
-  if (altro.length && tipo) {
-    altro.push(`<button type="button" class="un-altro" onclick="aggiungiUguale('${perOnclick(tipo.TipoID)}', '${perOnclick(settoreDiOperazione(o))}', true)"
-      aria-label="Aggiungi un'altra ${perValore(tipo.Nome)}">+ altro</button>`);
-  }
+  const unita = unitaDelLavoro(o, tipo);
   // Il verde pesato in un conferimento non si ritocca qui: il registro dice quel
   // numero, e per cambiarlo si annulla il conferimento.
   const fermo = verde && o.Conferimento ? ' readonly title="Pesato in discarica: per cambiarlo annulla il conferimento"' : '';
   const quanti = o.Pezzo || aMano || pianta || e || tipo?.dettaglio === 'quantita'
-    ? `<input type="text" inputmode="decimal" class="quanti${vuoto('quantità') || vuoto('peso')}" data-cosa="quantità" placeholder="quanti?" value="${perValore(formattaQuantita(o.Quantita))}"${fermo} oninput="modificaOperazione(${i}, 'Quantita', this.value.replace(',', '.'))" aria-label="quanti">` +
-      (aMano ? '' : `<span class="unita">${perValore(pianta ? 'n' : tipo ? tipo.Unita : o.Unita)}</span>`)
+    ? `<input type="text" inputmode="decimal" class="quanti${vuoto('quantità') || vuoto('peso')}" data-cosa="quantità" placeholder="${pianta && stessaUnita(unita, 'n') ? 'quante?' : 'quanti?'}" value="${perValore(formattaQuantita(o.Quantita))}"${fermo} oninput="modificaOperazione(${i}, 'Quantita', this.value.replace(',', '.'))" aria-label="quanti">`
     : '';
+  const conUnita = quanti && !aMano && unita && !(pianta && stessaUnita(unita, 'n')) ? `<span class="unita">${perValore(unita)}</span>` : '';
+  if (pianta) {
+    // Il prezzo delle piante si scrive qui, ed è l'unico: sta sull'etichetta del
+    // vaso, e in ufficio per saperlo bisognerebbe andare in vivaio. Tutto il resto
+    // del listino resta dell'ufficio.
+    altro.push(campoLavoro('Che pianta', `<input type="text" class="largo${vuoto('pianta')}" data-cosa="pianta" placeholder="es. Lauro" value="${perValore(o.Descrizione)}" oninput="modificaOperazione(${i}, 'Descrizione', this.value)" aria-label="pianta">`, true));
+    altro.push(campoLavoro('Quante', quanti + conUnita));
+    altro.push(campoLavoro('Prezzo di una', `<input type="text" inputmode="decimal" class="prezzo" value="${perValore(formattaQuantita(o.Prezzo))}" oninput="modificaOperazione(${i}, 'Prezzo', this.value.replace(',', '.'))" aria-label="prezzo di una"><span class="unita">€</span>`));
+  }
+  if (e) {
+    altro.push(campoLavoro(e.etichetta, `<select class="largo${vuoto('prodotto')}" data-cosa="prodotto" onchange="modificaOperazione(${i}, '${e.id}', this.value)" aria-label="prodotto"><option value="">– scegli –</option>${DB[e.coll].map(p =>
+      `<option value="${perValore(p[e.id])}" ${o[e.id] == p[e.id] ? 'selected' : ''}>${perValore(p[e.nome])}</option>`).join('')}</select>`, true));
+  }
+  if (aMano || (tipo && isSi(tipo.ChiedeCosa))) {
+    const campo = aMano ? 'Tipo_operazione' : 'Descrizione';
+    altro.push(campoLavoro('Cosa', `<input type="text" class="largo${vuoto('descrizione')}" data-cosa="descrizione" value="${perValore(o[campo])}" oninput="modificaOperazione(${i}, '${campo}', this.value)" aria-label="cosa">`, true));
+  }
+  // Con un'altra casella sotto, la quantità sta con loro; da sola resta accanto al nome.
+  const quantiSotto = !!quanti && !o.Pezzo && (altro.length > 0 || verde);
+  if (quantiSotto && !pianta) altro.push(campoLavoro(verde ? 'Peso' : 'Quantità', quanti + conUnita));
+  if (aMano) {
+    altro.push(campoLavoro('Unità', `<select class="unita" onchange="modificaOperazione(${i}, 'Unita', this.value)" aria-label="unità">
+      ${UNITA_RILIEVO.map(u => `<option value="${perValore(u)}"${u === o.Unita ? ' selected' : ''}>${perValore(u)}</option>`).join('')}</select>`));
+  }
+  if (verde) altro.push(spuntaPesato(o, `modificaOperazione(${i}, 'Pesato', this.checked ? 'Sì' : '')`));
+  // Due concimi diversi sullo stesso prato, dodici lauri e tre aceri.
+  // Accanto alla ✕: sotto, con tre caselle, andava a capo da solo.
+  const unAltro = altro.length && tipo ? `<button type="button" class="un-altro" onclick="aggiungiUguale('${perOnclick(tipo.TipoID)}', '${perOnclick(settoreDiOperazione(o))}', true)"
+      aria-label="Aggiungi un'altra ${perValore(tipo.Nome)}">+ altro</button>` : '';
   return `<div class="lavoro${mancano.length ? ' manca' : ''}${o.Pezzo ? ' riga-pezzo' : ''}" data-op="${perValore(o.OperazioneID)}">
       <div class="lavoro-testa">${disegno(disegnoSettore(settoreDelLavoro(o)), 28)}
         <span class="lavoro-nome">${perValore(aMano ? 'Riga a mano' : o.Tipo_operazione || tipo?.Nome)}<small>${perValore(sottoIlLavoro(o))}</small></span>
-        ${quanti}
+        ${quantiSotto ? '' : quanti + conUnita}${unAltro}
         <button type="button" class="togli" onclick="togliOperazione(${i})" aria-label="Togli" title="Togli">✕</button>
       </div>
       ${altro.length ? `<div class="lavoro-altro">${altro.join('')}</div>` : ''}
@@ -2673,7 +2693,6 @@ function segnaLavoro(o) {
     const mancano = cosaMancaOperazione(o).map(m => m === 'peso' ? 'quantità' : m);
     riga.classList.toggle('manca', mancano.length > 0);
     riga.querySelectorAll('[data-cosa]').forEach(c => c.classList.toggle('vuoto', mancano.includes(c.dataset.cosa)));
-    riga.querySelector('.lavoro-nome small').textContent = sottoIlLavoro(o);
   }
   aggiornaBarraVisita();
 }
@@ -3554,6 +3573,14 @@ function aggiornaConto() {
 // rapportino, e si correggono in ufficio; chi vuole vedere cosa parte apre il
 // riepilogo, chiuso di suo.
 
+// La riga del conto porta il nome della **voce**, non del lavoro: «Cassette», legata
+// alla voce «Piante», nel conto è «Piante», e non si capiva da dove venisse.
+function daCheLavoro(r) {
+  const o = r.Chiave && pendingOperazioni.find(x => x.OperazioneID === r.Chiave);
+  const nome = o && o.TipoID ? o.Tipo_operazione || tipoDi(o.TipoID)?.Nome : '';
+  return nome && perCercare(nome) !== perCercare(String(r.Voce).split(' – ')[0]) ? `<small>da ${perValore(nome)}</small>` : '';
+}
+
 function renderContoRighe() {
   const el = document.getElementById('conto-righe');
   if (!el) return;
@@ -3588,7 +3615,7 @@ function renderContoRighe() {
       // cosa che si guarda prima di mandare il rapportino.
       ? `<div class="conto-riepilogo">
           <div class="conto-riepilogo-titolo">Cosa parte per il conto</div>
-          <ul>${contoCorrente.map(r => `<li class="riepilogo-voce"><span>${perValore(r.Voce)}</span>
+          <ul>${contoCorrente.map(r => `<li class="riepilogo-voce"><span>${perValore(r.Voce)}${daCheLavoro(r)}</span>
             <span>${perValore(quantita(r))}${r.Prezzo != null ? ' · ' + perValore(String(r.Prezzo).replace('.', ',')) + ' € cad.' : ''}</span></li>`).join('')}</ul>
         </div>`
       : '');
@@ -4092,7 +4119,8 @@ function preparaCopiaDelGiorno() {
 // di sicurezza. Lo script lo scrive nella cartella col nome che l'ufficio legge,
 // sempre lo stesso (versione 10).
 function improntaSettori(doc) {
-  return JSON.stringify({ settori: doc.settori, operazioni: doc.operazioni });
+  return JSON.stringify({ settori: doc.settori, operazioni: doc.operazioni,
+    voci: doc.voci, prodotti: doc.prodotti, fasce: doc.fasce });
 }
 
 function costruisciSettoriDaMandare() {
@@ -5702,7 +5730,23 @@ function settoriPerUfficio() {
     // Le singole operazioni, per aggiungerle anche dal rilievo e dal preventivo
     // dell'ufficio. Arrivate dopo, senza alzare la versione del file: un file di
     // prima non le ha, e l'ufficio le prende dai settori.
-    operazioni: operazioniPerRilievo().map(t => ({ tipoID: t.TipoID, nome: t.Nome, voceID: t.VoceID, voce: t.Voce, unita: t.Unita })),
+    // `unita` è quella della voce, e serve al rilievo; `chiesta` è quella che si legge
+    // in giardino. Quando sono diverse, l'ufficio lo dice nella pagina Operazioni.
+    operazioni: operazioniPerRilievo().map(t => {
+      const tipo = tipoDi(t.TipoID);
+      return { tipoID: t.TipoID, nome: t.Nome, voceID: t.VoceID, voce: t.Voce, unita: t.Unita,
+        dettaglio: tipo.dettaglio || 'niente', chiesta: tipo.Unita || '', chiedeCosa: isSi(tipo.ChiedeCosa) };
+    }),
+    // Gli altri archivi, da guardare in ufficio accanto alle operazioni. Come le
+    // operazioni, arrivati senza alzare la versione del file.
+    voci: [...DB.voci].sort((a, b) => (Number(a.Ordine) || 99) - (Number(b.Ordine) || 99))
+      .map(v => ({ voceID: v.VoceID, voce: v.Nome || '', unita: v.Unita || '', aCorpo: isSi(v.ACorpo) })),
+    prodotti: prodottiPerUfficio().prodotti.map(p => {
+      const c = p.genere === 'concime' && DB.concimi.find(x => x.ConcimeID === p.id);
+      return c ? { ...p, azoto: c.N_percento || '', potassio: c.K_percento || '' } : p;
+    }),
+    fasce: DB.fasce.map(f => ({ fascia: String(f.FasciaID), descrizione: f.Descrizione || '',
+      azoto: f.Target_N_g_m2_anno || '', potassio: f.Target_K_g_m2_anno || '' })),
   };
 }
 

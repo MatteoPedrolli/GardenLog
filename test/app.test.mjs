@@ -144,12 +144,14 @@ try {
   ok('spuntare segna il prato senza chiederlo',
     await page.evaluate(() => isSi(pendingOperazioni[0].Flag_prato)));
   const riga = page.locator('#lavori-fatti .lavoro');
-  ok('il lavoro sta fra i lavori fatti, in ocra, e dice cosa manca',
+  ok('il lavoro sta fra i lavori fatti, in ocra, con le caselle vuote tratteggiate e il nome sopra',
     await riga.count() === 1 && await riga.evaluate(e => e.classList.contains('manca')) &&
-    (await riga.textContent()).includes('Mancano prodotto e quantità') &&
+    await riga.locator('.vuoto').count() === 2 && !/Manca/.test(await riga.textContent()) &&
+    (await riga.locator('.lavoro-campo > span:first-child').allTextContents()).join() === 'Che concime,Quantità' &&
     /1 lavoro\s*1 da completare/.test(await page.textContent('#visita-conta')), await page.textContent('#visita-conta'));
   await riga.locator('select').selectOption(await page.evaluate(() => DB.concimi[0].ConcimeID));
-  ok('scelto il prodotto resta la quantità', (await riga.textContent()).includes('Manca la quantità'));
+  ok('scelto il prodotto resta la quantità', await riga.locator('.vuoto').count() === 1 &&
+    await riga.locator('.quanti.vuoto').count() === 1);
   // Una cifra alla volta, con la virgola: il campo non deve sparire da sotto le dita.
   await riga.locator('.quanti').click();
   await page.keyboard.type('12,5');
@@ -956,6 +958,53 @@ try {
   // I settori si definiscono qui, e l'ufficio li legge da un file: le lavorazioni
   // devono viaggiare con nome e voce, perché lì non c'è un archivio dei tipi.
   const docSettori = await page.evaluate(() => settoriPerUfficio());
+  ok('e cosa chiede ogni operazione, le voci, i prodotti e le fasce',
+    docSettori.operazioni.some(o => o.tipoID === 'piantumazione' && o.chiesta === 'n' && o.dettaglio === 'quantita') &&
+    docSettori.operazioni.some(o => o.tipoID === 'bordura' && o.chiedeCosa) &&
+    docSettori.voci.some(v => v.voceID === 'trattamento' && v.aCorpo) &&
+    docSettori.prodotti.some(p => p.genere === 'concime') && docSettori.fasce.length > 0,
+    JSON.stringify(docSettori.operazioni[0]));
+
+  // Le piante: tre caselle col loro nome sopra, e la stessa unità sulla riga, nel
+  // riepilogo e nello storico. Con «cassette» in Archivi la riga diceva «n», e un
+  // lavoro legato alla voce «Piante» nel conto cambiava nome senza dire da dove veniva.
+  const cassette = await page.evaluate(() => {
+    const t = tipoDi('piantumazione');
+    const r = {};
+    openNuovaVisita();
+    spuntaOperazione('piantumazione', 'aiuole');
+    r.campi = [...document.querySelectorAll('#lavori-fatti .lavoro-campo > span:first-child')].map(x => x.textContent).join();
+    r.testo = document.getElementById('lavori-fatti').textContent;
+    togliOperazione(0);
+    t.Unita = 'cassette';
+    DB.tipiOperazione.push({ TipoID: 'cassette-fiorite', Nome: 'Cassette fiorite', dettaglio: 'quantita', Unita: 'cassette', VoceID: 'piante' });
+    spuntaOperazione('piantumazione', 'aiuole');
+    spuntaOperazione('cassette-fiorite', 'aiuole');
+    modificaOperazione(0, 'Descrizione', 'Lauro');
+    modificaOperazione(0, 'Quantita', '5');
+    modificaOperazione(1, 'Quantita', '3');
+    r.unita = [...document.querySelectorAll('#lavori-fatti .casella .unita, #lavori-fatti .lavoro-testa > .unita')].map(x => x.textContent).join();
+    r.riepilogo = [...document.querySelectorAll('#conto-riepilogo .riepilogo-voce')].map(x => x.textContent.replace(/\s+/g, ' ').trim()).join(' | ');
+    r.storico = etichetteOperazioni(pendingOperazioni).replace(/<[^>]+>/g, '');
+    r.impronta = improntaSettori(settoriPerUfficio());
+    t.Unita = 'n';
+    r.cambia = improntaSettori(settoriPerUfficio()) !== r.impronta;
+    DB.tipiOperazione.pop();
+    // Anche un prodotto nuovo, che nelle operazioni non si vede.
+    const prima = improntaSettori(settoriPerUfficio());
+    DB.concimi.push({ ConcimeID: 'prova-impronta', Concime: 'Prova' });
+    r.cambia = r.cambia && improntaSettori(settoriPerUfficio()) !== prima;
+    DB.concimi.pop();
+    closeDrawer('overlay-visita');
+    return r;
+  });
+  ok('le piante hanno una casella per volta col nome sopra, e niente «Mancano…»',
+    cassette.campi === 'Che pianta,Quante,Prezzo di una' && !/Manca/.test(cassette.testo), cassette.campi + ' / ' + cassette.testo);
+  ok('l\'unità della riga è quella che parte per il conto, e il riepilogo dice da che lavoro viene',
+    cassette.unita === 'cassette,€,cassette' && cassette.riepilogo.includes('Piante – Lauroda Piantumazione 5 cassette') &&
+    cassette.riepilogo.includes('Pianteda Cassette fiorite 3 cassette') && cassette.storico.includes('5 cassette'),
+    JSON.stringify(cassette));
+  ok('cambiata l\'unità di un\'operazione, o aggiunto un prodotto, l\'elenco riparte per l\'ufficio', cassette.cambia);
   const siepeEsportata = docSettori.settori.find(x => x.id === 'siepe');
   ok('il telefono esporta i settori con la loro unità e le loro lavorazioni',
     docSettori.tipo === 'settori' && docSettori.versione === 1 && !!siepeEsportata &&
@@ -8587,6 +8636,77 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
   ok('e si scelgono nel «Nuovo rilievo», che dice da dove vengono',
     setTel.opzione && setTel.irrigazione && setTel.dice, JSON.stringify(setTel));
   ok('un file dei settori rovinato si vede, e restano quelli di partenza', setTel.rotto && setTel.restano);
+
+  // ── LE OPERAZIONI, IN TABELLA ──
+  // Cosa si segna in giardino e cosa arriva nel conto, nella stessa riga; e nel conto
+  // l'unità è quella contata, col nome del lavoro accanto.
+  const operazioniTab = await pagU.evaluate(async doc => {
+    doc = JSON.parse(JSON.stringify(doc));
+    const prima = { tel: SETTORI_TELEFONO, voci: LISTINO.voci, prodotti: LISTINO.prodotti };
+    LISTINO.prodotti = [];
+    LISTINO.voci = [
+      { voceID: 'piante', voce: 'Piante', unita: 'n', prezzo: 4, aCorpo: false },
+      { voceID: 'bordura', voce: 'Bordura', unita: 'ml', prezzo: 9, aCorpo: false },
+      { voceID: 'terriccio', voce: 'Terriccio', unita: 'm³', prezzo: 30, aCorpo: false },
+      { voceID: 'trattamento', voce: 'Trattamento fitosanitario', unita: '', prezzo: 80, aCorpo: true },
+      { voceID: 'concime', voce: 'Concime', unita: 'kg', prezzo: 2, aCorpo: false },
+    ];
+    doc.operazioni.push(
+      { tipoID: 'cassette-fiorite', nome: 'Cassette <b>fiorite</b>', voceID: 'piante', voce: 'Piante', unita: 'n', dettaglio: 'quantita', chiesta: 'cassette', chiedeCosa: false },
+      { tipoID: 'muta', nome: 'Muta', voceID: 'bordura', voce: 'Bordura', unita: 'm', dettaglio: 'niente', chiesta: '', chiedeCosa: false },
+      { tipoID: 'orfana', nome: 'Orfana', voceID: '', voce: '', unita: '', dettaglio: 'quantita', chiesta: 'kg', chiedeCosa: false });
+    SETTORI_TELEFONO = leggiSettoriTelefono(JSON.stringify(doc));
+    vaiA('operazioni');
+    const riga = id => { const x = document.querySelector('#pagina-operazioni tr[data-tipo="' + id + '"]'); return x ? x.textContent : ''; };
+    const r = { voce: document.getElementById('v-operazioni').classList.contains('attiva'),
+      piante: riga('piantumazione'), taglio: riga('taglio-prato'), bordura: riga('bordura'), concime: riga('concimazione'),
+      terriccio: riga('apporto-terriccio'), tratt: riga('trattamento-fitosanitario'),
+      cassette: riga('cassette-fiorite'), muta: riga('muta'), orfana: riga('orfana'),
+      grassetto: !!document.querySelector('#pagina-operazioni strong b'),
+      altre: [...document.querySelectorAll('#pagina-operazioni td.settore')].some(x => x.textContent === 'Altre'),
+      sezioni: ['op-voci', 'op-prodotti', 'op-fasce'].every(id => document.querySelectorAll('#' + id + ' tbody tr').length > 0),
+      daGuardare: document.getElementById('op-da-guardare').textContent };
+    // Un file di prima non dice cosa chiede, e la pagina non inventa «niente».
+    const vecchio = { tipo: 'settori', versione: 1, esportato: doc.esportato, settori: doc.settori,
+      operazioni: doc.operazioni.map(({ tipoID, nome, voceID, voce, unita }) => ({ tipoID, nome, voceID, voce, unita })) };
+    SETTORI_TELEFONO = leggiSettoriTelefono(JSON.stringify(vecchio));
+    disegna();
+    r.vecchio = riga('concimazione').includes('?') && !document.getElementById('op-voci') && !document.querySelector('#pagina-operazioni .da-guardare') &&
+      document.getElementById('pagina-operazioni').textContent.includes('non ha ancora detto');
+
+    const rap = { righe: [
+      { chiave: 'a', voceID: 'piante', voce: 'Piante', quantita: 5, unita: 'cassette' },
+      { chiave: 'b', voceID: 'piante', voce: 'Piante – Lauro', quantita: 2, unita: 'pz', prezzo: 7 },
+      { chiave: 'c', voceID: 'bordura', voce: 'Bordura – corten', quantita: 3, unita: 'm' },
+      { chiave: 'd', voceID: 'trattamento', voce: 'Trattamento fitosanitario', quantita: 1, unita: '' },
+    ], operazioni: [
+      { id: 'a', tipoID: 'cassette-fiorite', nome: 'Cassette fiorite', quantita: 5, unita: 'cassette' },
+      { id: 'b', tipoID: 'piantumazione', nome: 'Piantumazione', descrizione: 'Lauro', quantita: 2, unita: 'pz' },
+      { id: 'c', tipoID: 'bordura', nome: 'Bordura', descrizione: 'corten', quantita: 3, unita: 'm' },
+      { id: 'd', tipoID: 'trattamento-fitosanitario', nome: 'Trattamento fitosanitario', quantita: 2, unita: 'l' },
+    ] };
+    const righe = costruisciConteggio(rap, null);
+    r.conto = righe.map(x => [x.voce, x.quantita, x.unita, x.prezzo, x.unitaListino || '', x.lavoro || ''].join(':')).join('|');
+    r.sotto = sottoLaVoce(righe[0]);
+    r.deciso = sottoLaVoce({ ...righe[0], manuale: true });
+    SETTORI_TELEFONO = prima.tel; LISTINO.voci = prima.voci; LISTINO.prodotti = prima.prodotti;
+    vaiA('preventivi');
+    return r;
+  }, docSettori);
+  ok('la pagina Operazioni dice cosa chiede ognuna e cosa ne arriva nel conto',
+    operazioniTab.voce && operazioniTab.piante.includes('che pianta') && operazioniTab.piante.includes('quello del vaso') &&
+    operazioniTab.taglio.includes('manodopera') && operazioniTab.concime.includes('un concime') && operazioniTab.tratt.includes('a corpo, 1') &&
+    operazioniTab.altre && operazioniTab.sezioni && !operazioniTab.grassetto, JSON.stringify(operazioniTab));
+  ok('e segna quello che non torna: unità diverse, stesso nome, quantità che non arrivano',
+    operazioniTab.cassette.includes('si conta in cassette, il listino è a n') && operazioniTab.cassette.includes('stesso nome di Piantumazione') &&
+    operazioniTab.terriccio.includes('si conta in sacchi, il listino è a m³') && operazioniTab.muta.includes('non chiede la quantità') &&
+    operazioniTab.orfana.includes('nel conto non arriva') && !operazioniTab.piante.includes('⚠') && !operazioniTab.concime.includes('⚠') &&
+    !operazioniTab.bordura.includes('il listino è a') && operazioniTab.daGuardare.includes('Cassette'), JSON.stringify(operazioniTab));
+  ok('un elenco mandato prima dice che non si sa cosa chiede, senza inventarlo', operazioniTab.vecchio);
+  ok('nel conto resta l\'unità contata in giardino, col nome del lavoro e l\'avviso sul prezzo',
+    operazioniTab.conto === 'Piante:5:cassette:4:n:Cassette fiorite|Piante – Lauro:2:n:7::Piantumazione|Bordura:3:ml:9::Bordura – corten|Trattamento fitosanitario:1::80::' &&
+    operazioniTab.sotto.includes('contato in cassette, il listino è a n') && !operazioniTab.deciso.includes('contato in'),
+    operazioniTab.conto + ' / ' + operazioniTab.sotto);
 
   // ── IL VERDE IN UFFICIO ──
   // Le righe scritte a mano sul telefono non si raddoppiano quando il rapportino

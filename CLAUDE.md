@@ -143,6 +143,17 @@ visita lo crea coi dati già scritti; e per **prenotare** il prossimo intervento
 si mette in anagrafica, chiedendolo: una prenotazione è un seguito. Campo arrivato
 senza alzare versioni.
 
+**La riga del conto porta il nome della voce, non del lavoro.** Un'operazione «Cassette»
+legata alla voce «Piante» nel conto è «Piante», e chi l'aveva segnata non la ritrovava. Il
+riepilogo del telefono dice «da Cassette» (`daCheLavoro()`), e in ufficio sotto la voce c'è
+«segnato come …» (`lavoroDellaRiga()`, `sottoLaVoce()`): al cliente non va.
+
+**L'unità nel conto è quella contata in giardino.** In ufficio vinceva quella del listino, e
+cinque cassette diventavano cinque piante. Se sono solo scritte in modo diverso (mq e m²,
+`stessaUnita()`) vale quella del listino; se sono diverse davvero resta quella del giardino e
+la riga dice che il listino è a un'altra unità (`unitaListino`). Il prezzo **resta**: si avvisa,
+non si toglie.
+
 **Le ore sono un calcolo, non un numero.** Fasce orarie con orario e numero di
 persone; il totale lo fa `oreTotali()`. Una fascia che l'app propone resta
 `proposta: true` finché non viene toccata o confermata, e `saveVisita()` si
@@ -174,8 +185,13 @@ quello che quel tipo chiede in più (`dettaglio`: niente, concime, semente, fito
 quantita). L'elenco dei tipi viene da `DB.tipiOperazione`, e i flag prato/siepe li mette
 il tipo, non l'utente.
 
-- **Quello che manca è in ocra e a parole** («Manca il peso», `cosaMancaOperazione()`), e
-  tratteggiato come il prezzo che aspetta in ufficio. **Avvisa e non ferma**: i chili a
+- **Ogni casella ha il suo nome sopra** (`campoLavoro()`: «Che pianta», «Quante», «Prezzo di
+  una»), quando un lavoro ne chiede più d'una; un telo, che chiede solo i metri, ha la quantità
+  accanto al nome. In fila e coi soli suggerimenti dentro, una volta scritte non dicevano più
+  cosa fossero. L'unità è quella che parte per il conto (`unitaDelLavoro()`).
+- **Quello che manca è in ocra** (`cosaMancaOperazione()`), con la casella vuota
+  tratteggiata come il prezzo che aspetta in ufficio e «N da completare» nella barra. C'era
+  anche scritto «Mancano pianta e quantità», tolto su richiesta: diceva due volte la stessa cosa. **Avvisa e non ferma**: i chili a
   volte si sanno dopo. Fermano il salvataggio solo i pezzi dell'irrigazione senza quantità
   e le righe a mano senza «cosa», come prima. Mentre si scrive cambiano i segni e non la
   riga (`segnaLavoro()`).
@@ -544,6 +560,21 @@ aperta, riscriveva un conto chiuso. Adesso si legge in arrivo — «corretto dop
 col verde che cambia — e si segna **«Visto»** (`revisioneVista` sul file d'archivio, che è
 dell'ufficio). Quella di un conto **già mandato** si apre, chiedendolo: le quantità cambiano
 sul conto che il cliente ha in mano, e va rimandato.
+
+## Le operazioni in tabella
+
+In ufficio, **🧰 Operazioni** (`disegnaOperazioni()`): per settore, cosa chiede ogni operazione
+sul telefono e cosa ne arriva nel conto, sulla stessa riga; sotto, voci, prodotti e fasce del
+prato. Le due metà si decidono in due posti — le operazioni in Archivi sul telefono, i prezzi in
+Listino — e da nessuna parte si vedevano insieme. **Si guarda e non si modifica**: ogni archivio
+resta del suo autore. In ocra quello che non torna (`daGuardareOperazione()`): unità diverse, una
+voce che non è in listino, una quantità chiesta senza voce, una voce senza quantità, due
+operazioni che nel conto hanno lo stesso nome.
+
+Legge `settori-dal-telefono.json`, dove sono arrivati `dettaglio`, `chiesta` e `chiedeCosa` su
+ogni operazione, e `voci`, `prodotti`, `fasce`, senza alzare la versione. Stanno anche in
+`improntaSettori()`, così il telefono rimanda il file da solo quando cambiano. Un file di prima
+non li ha: la pagina mette «?» e lo dice, perché «non chiede niente» sarebbe un'altra cosa.
 
 ## Due app, un documento
 

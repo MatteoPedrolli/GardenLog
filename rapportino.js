@@ -1237,6 +1237,22 @@ function pezzoDellaRiga(riga, pezzi) {
     tutti.find(p => (p.nomi || []).includes(nome)) || null : null;
 }
 
+// Due unità che dicono la stessa cosa, comunque scritte: «mq» e «m²», «pz» e «n».
+// Serve a riconoscere quelle **diverse** davvero — cassette contate in giardino, piante
+// a numero in listino — senza dare un allarme per un'abbreviazione.
+const UNITA_UGUALI = [['n', 'nr', 'num', 'numero', 'pz', 'pezzo', 'pezzi', 'cad', 'pianta', 'piante'],
+  ['m', 'ml', 'mt', 'metro', 'metri'], ['m2', 'mq'], ['m3', 'mc'], ['kg', 'chili', 'chilo'],
+  ['l', 'lt', 'litro', 'litri'], ['q', 'ql', 'quintale', 'quintali'], ['h', 'ora', 'ore'], ['sacco', 'sacchi'],
+  ['cassetta', 'cassette'], ['vaso', 'vasi'], ['rotolo', 'rotoli'], ['bancale', 'bancali']];
+function stessaUnita(a, b) {
+  const pulita = u => {
+    const t = String(u || '').toLowerCase().replace(/²/g, '2').replace(/³/g, '3').replace(/[.\s°]/g, '');
+    const gruppo = UNITA_UGUALI.find(g => g.includes(t));
+    return gruppo ? gruppo[0] : t;
+  };
+  return pulita(a) === pulita(b);
+}
+
 // Quanto vale una riga del rapportino a listino. Il prezzo delle piante arriva
 // dal cantiere, che lo legge sull'etichetta del vaso; poi il prodotto, quando ha
 // un prezzo suo («Nitrophoska», non «Concime»); poi la voce. Una voce o un
@@ -1280,7 +1296,7 @@ function contoSulPosto(doc, listino, pezzi) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     VERSIONE_RAPPORTINO, costruisciRapportino, leggiRapportino, nomeFileRapportino, incassoDellaVisita,
-    VERSIONE_LISTINO, leggiListinoUfficio, prezzoDellaRiga, contoSulPosto,
+    VERSIONE_LISTINO, leggiListinoUfficio, prezzoDellaRiga, contoSulPosto, stessaUnita,
     VERSIONE_PEZZI, CATEGORIE_IRRIGAZIONE, costruisciPezzi, leggiPezzi, pezzoDellaRiga,
     VERSIONE_APPUNTAMENTO, costruisciAppuntamento, leggiAppuntamento, nomeFileAppuntamento, origineDellaPrenotazione,
     TIPI_LAVORO, tipiLavoro, tipoLavoro,
