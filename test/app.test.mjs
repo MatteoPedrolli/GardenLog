@@ -75,7 +75,7 @@ try {
   ok('pagina Dati raggiungibile', await page.isVisible('#page-dati'));
   ok('con il suo titoletto piccolo in cima', (await page.textContent('#titoletto')) === 'Impostazioni');
   // Il bottone dell'agenda era largo il 100% più i margini, e usciva dallo schermo.
-  ok('nella pagina Appuntamenti niente esce dal bordo destro',
+  ok('nella pagina Prossimi niente esce dal bordo destro',
     await page.evaluate(() => { navTo('prossimi'); const w = document.documentElement.clientWidth;
       const fuori = [...document.querySelectorAll('#page-prossimi *')].some(e => e.getBoundingClientRect().right > w + 1);
       navTo('dati'); return !fuori; }));
@@ -113,25 +113,47 @@ try {
   ok('il totale ore lo calcola l\'app',
     (await page.textContent('#ore-totale-val')).includes('8,00'));
 
-  // Le lavorazioni stanno per settore, come si dicono a voce, e i settori partono
-  // chiusi: con trenta tipi un elenco solo da scorrere col pollice non reggeva.
-  const testate = await page.$$eval('#operazioni-check .settore-testa span:nth-child(2)', els => els.map(e => e.textContent.trim()));
-  ok('le lavorazioni stanno nei settori, chiusi',
-    ['Prato', 'Aiuole', 'Potature', 'Siepe', 'Irrigazione', 'Piantumazione', 'Trattamenti'].every((n, i) => testate[i] === n) &&
-    await page.locator('#operazioni-check .op-riga').count() === 0, testate.join(' | '));
-  await page.click('#operazioni-check .settore-testa:has-text("Prato")');
-  await page.waitForTimeout(150);
+  // Le lavorazioni si aggiungono dai settori, come si dicono a voce, e quello che si è
+  // fatto sta in un elenco solo, in cima, coi campi da riempire lì.
+  const tessere = await page.$$eval('#settori-griglia button', els => els.map(e => e.getAttribute('aria-label') || e.textContent.trim()));
+  ok('i settori sono tessere, chiuse, e in fondo c\'è «Cerca»',
+    tessere.join() === 'Prato,Aiuole,Potature,Siepe,Irrigazione,Piantumazione,Trattamenti,Cerca' &&
+    await page.locator('#operazioni-check .lav-scelta').count() === 0, tessere.join(' | '));
+  ok('e finché non si è segnato niente lo dice', (await page.textContent('#lavori-fatti')).includes('Ancora niente') &&
+    (await page.textContent('#visita-conta')).trim() === 'Nessun lavoro');
+  await page.click('#settori-griglia [data-settore=prato]');
+  await page.waitForTimeout(500);
   const nelPrato = await page.textContent('#operazioni-check .settore-corpo');
   ok('aprendo il prato si vedono le sue lavorazioni, anche quelle nuove',
     ['Concimazione', 'Asporto terriccio', 'Apporto terra vegetale', 'Livellamento terra', 'Posa tappeto erboso', 'Diserbo totale']
       .every(n => nelPrato.includes(n)) && !nelPrato.includes('Potatura'), nelPrato.slice(0, 200));
-  await page.click('#operazioni-check .op-riga:has-text("Concimazione")');
+  // Il tocco vero, col mouse: aggiungendo un lavoro l'elenco in cima si allunga, e le
+  // tessere non devono scendere da sotto il dito.
+  const altezza = () => page.evaluate(() => Math.round(document.getElementById('settori-griglia').getBoundingClientRect().top));
+  const primaDelTocco = await altezza();
+  await page.click('#operazioni-check .lav-tocca:has-text("Concimazione")');
   await page.waitForTimeout(150);
+  ok('aggiungendo un lavoro le tessere restano sotto il dito', Math.abs(await altezza() - primaDelTocco) <= 1,
+    primaDelTocco + ' → ' + await altezza());
   ok('spuntare segna il prato senza chiederlo',
     await page.evaluate(() => isSi(pendingOperazioni[0].Flag_prato)));
-  await page.selectOption('#operazioni-check .op-dett select',
-    await page.evaluate(() => DB.concimi[0].ConcimeID));
-  await page.fill('#operazioni-check .op-dett input[type=number]', '10');
+  const riga = page.locator('#lavori-fatti .lavoro');
+  ok('il lavoro sta fra i lavori fatti, in ocra, e dice cosa manca',
+    await riga.count() === 1 && await riga.evaluate(e => e.classList.contains('manca')) &&
+    (await riga.textContent()).includes('Mancano prodotto e quantità') &&
+    /1 lavoro\s*1 da completare/.test(await page.textContent('#visita-conta')), await page.textContent('#visita-conta'));
+  await riga.locator('select').selectOption(await page.evaluate(() => DB.concimi[0].ConcimeID));
+  ok('scelto il prodotto resta la quantità', (await riga.textContent()).includes('Manca la quantità'));
+  // Una cifra alla volta, con la virgola: il campo non deve sparire da sotto le dita.
+  await riga.locator('.quanti').click();
+  await page.keyboard.type('12,5');
+  ok('la quantità accetta la virgola senza perdere il campo',
+    await page.evaluate(() => pendingOperazioni[0].Quantita === '12.5' && document.activeElement.value === '12,5'),
+    await page.evaluate(() => pendingOperazioni[0].Quantita + ' / ' + document.activeElement.value));
+  ok('e completo, il lavoro non è più in ocra',
+    !await riga.evaluate(e => e.classList.contains('manca')) && !await riga.locator('.vuoto').count() &&
+    (await page.textContent('#visita-conta')).trim() === '1 lavoro');
+  await riga.locator('.quanti').fill('10');
 
   // Una casella sola per quello che non nasce da ore e operazioni: erano tre —
   // «altra operazione», «voce non in elenco» e un menù di voci — per dire la
@@ -152,12 +174,16 @@ try {
     await page.locator('#conto-righe .conto-riga').count() === 0);
   ok('e il riepilogo si legge aperto, senza toccarlo',
     await page.locator('#conto-riepilogo details').count() === 0 && await voceRiepilogo(0).isVisible());
-  // Salva e invia è quello di tutti i giorni: scuro e per primo.
-  ok('«Salva e invia» è il bottone scuro, prima di «Salva»',
+  // Salva e invia è quello di tutti i giorni: scuro, e in vista anche a metà schermata.
+  ok('«Salva e invia» è il bottone scuro, sempre in vista in fondo',
     await page.evaluate(() => {
       const invia = document.getElementById('btn-salva-invia'), salva = document.getElementById('btn-salva-visita');
       return invia.classList.contains('btn-primary') && salva.classList.contains('btn-secondary') &&
-        !!(invia.compareDocumentPosition(salva) & Node.DOCUMENT_POSITION_FOLLOWING);
+        [0, 300, 99999].every(y => {
+          document.querySelector('#overlay-visita .drawer').scrollTop = y;
+          const b = invia.getBoundingClientRect();
+          return b.top > 0 && b.bottom <= innerHeight && document.elementFromPoint(b.left + 20, b.top + 20) === invia;
+        });
     }));
   ok('manodopera con le ore calcolate', (await voceRiepilogo(0).textContent()).includes('8 h'),
     await voceRiepilogo(0).textContent());
@@ -1628,7 +1654,7 @@ try {
     r.categorie = bottoni().map(b => b.textContent.trim()).join();
     const apri = c => bottoni().find(b => b.textContent.trim() === c).click();
     const scelte = () => [...document.querySelectorAll('#elenco-pezzi .pezzo-scelta')];
-    const campo = nome => [...document.querySelectorAll('.riga-pezzo')].find(x => x.textContent.includes(nome))?.querySelector('input');
+    const campo = nome => [...document.querySelectorAll('#lavori-fatti .riga-pezzo')].find(x => x.textContent.includes(nome))?.querySelector('input');
     const scrivi = (nome, v) => { campo(nome).value = v; campo(nome).dispatchEvent(new Event('input')); };
     r.chiuse = scelte().length === 0;
     apri('Irrigatori');
@@ -1684,7 +1710,7 @@ try {
     r.operazioni = doc.operazioni.filter(o => o.pezzo).length;
     r.storico = etichetteOperazioni(ops);
     openModificaVisita(v.VisitaID);
-    r.riaperta = settoreAperto === 'irrigazione' && campo('Tubo PE 25')?.value === '12,4';
+    r.riaperta = settoreAperto === '' && campo('Tubo PE 25')?.value === '12,4';
     closeDrawer('overlay-visita');
     DB.visite = DB.visite.filter(x => x !== v);
     DB.operazioni = DB.operazioni.filter(o => o.VisitaID !== v.VisitaID);
@@ -1896,28 +1922,28 @@ try {
     openNuovaVisita();
     const s = settorePerSpuntare('concimazione', '');
     apriSettore(s.SettoreID);
-    const piuPrima = !!document.querySelector('.op-riga .op-piu');
+    const piuPrima = !!document.querySelector('.un-altro');
     spuntaOperazione('concimazione', s.SettoreID);
-    const bottone = [...document.querySelectorAll('.op-riga.on')].find(r => r.textContent.includes('Concimazione'))
-      .querySelector('.op-piu');
-    bottone.click();
+    // Il + c'è nel settore e sulla riga del lavoro: qui quello della riga.
+    const nelSettore = !!document.querySelector('#operazioni-check .lav-scelta.on .un-altro');
+    document.querySelector('#lavori-fatti .un-altro').click();
     const ops = pendingOperazioni.filter(o => o.TipoID === 'concimazione');
     const [c1, c2] = DB.concimi;
     modificaOperazione(pendingOperazioni.indexOf(ops[0]), 'ConcimeID', c1.ConcimeID);
     modificaOperazione(pendingOperazioni.indexOf(ops[0]), 'Quantita', '10');
     modificaOperazione(pendingOperazioni.indexOf(ops[1]), 'ConcimeID', (c2 || c1).ConcimeID);
     modificaOperazione(pendingOperazioni.indexOf(ops[1]), 'Quantita', '5');
-    const r = { piuPrima, quante: ops.length, idDiversi: ops[0].OperazioneID !== ops[1].OperazioneID,
+    const r = { piuPrima, nelSettore, quante: ops.length, idDiversi: ops[0].OperazioneID !== ops[1].OperazioneID,
       stessoSettore: ops[0].Settore === ops[1].Settore,
       righe: contoCorrente.filter(x => ops.some(o => o.OperazioneID === x.Chiave)).length,
-      via: document.querySelectorAll('#operazioni-check .op-dett .via').length,
+      via: document.querySelectorAll('#lavori-fatti .togli').length,
       piuTaglio: (() => { const t = DB.tipiOperazione.find(x => x.dettaglio === 'niente' || !x.dettaglio); return t ? haDettaglio(t) : false; })() };
     togliOperazione(pendingOperazioni.indexOf(ops[1]));
     r.dopoTolta = pendingOperazioni.filter(o => o.TipoID === 'concimazione').length;
     closeDrawer('overlay-visita');
     return r;
   });
-  ok('il + compare solo accanto a una lavorazione spuntata', !dueConcimi.piuPrima);
+  ok('il + compare solo accanto a una lavorazione spuntata', !dueConcimi.piuPrima && dueConcimi.nelSettore);
   ok('e aggiunge un altro concime nello stesso settore, con la sua riga nel conto',
     dueConcimi.quante === 2 && dueConcimi.idDiversi && dueConcimi.stessoSettore && dueConcimi.righe === 2,
     JSON.stringify(dueConcimi));
@@ -1935,7 +1961,7 @@ try {
     scrivi(0, 'Descrizione', 'Lauro'); scrivi(0, 'Quantita', '12'); scrivi(0, 'Prezzo', '14.5');
     aggiungiPianta();
     scrivi(1, 'Descrizione', 'Acero'); scrivi(1, 'Quantita', '3'); scrivi(1, 'Prezzo', '38');
-    const campi = document.querySelectorAll('.op-pianta').length;
+    const campi = document.querySelectorAll('#lavori-fatti input[aria-label=pianta]').length;
     const righe = contoCorrente.filter(r => r.VoceID === 'piante').map(r => ({ voce: r.Voce, q: r.Quantita, p: r.Prezzo }));
     const ops = pendingOperazioni.filter(o => o.TipoID === 'piantumazione');
     const visita = { VisitaID: 'v-piante', Data: '2026-09-24', ClienteID: DB.clienti[0].ClienteID, Fasce: [],
@@ -2016,10 +2042,11 @@ try {
     r.bordura = isSi(tipoDi('bordura').ChiedeCosa);
 
     openNuovaVisita();
-    r.insiemi = [...document.querySelectorAll('#operazioni-check .settore-testa, #operazioni-check .op-riga')]
+    r.insiemi = [...document.querySelectorAll('#settori-griglia button, #operazioni-check .lav-scelta')]
       .some(e => e.textContent.includes('Aiuola') && !e.textContent.includes('Aiuole'));
     apriSettore('aiuole');
-    r.unSoloAperto = document.querySelectorAll('#operazioni-check .settore-corpo').length === 1;
+    r.unSoloAperto = document.querySelectorAll('#operazioni-check .settore-corpo').length === 1 &&
+      document.querySelectorAll('#settori-griglia [aria-pressed=true]').length === 1;
     spuntaOperazione('pacciamatura');
     const pac = pendingOperazioni.find(o => o.TipoID === 'pacciamatura');
     modificaOperazione(pendingOperazioni.indexOf(pac), 'Quantita', '3');
@@ -2029,7 +2056,7 @@ try {
     // legati: spuntato nelle aiuole, nel prato non compare.
     spuntaOperazione('diserbo-totale', 'aiuole');
     apriSettore('prato');
-    r.nelPrato = [...document.querySelectorAll('#operazioni-check .settore-corpo .op-riga.on')].map(e => e.textContent.trim()).join('|');
+    r.nelPrato = [...document.querySelectorAll('#operazioni-check .settore-corpo .lav-scelta.on')].map(e => e.textContent.trim()).join('|');
     const dis = pendingOperazioni.find(o => o.TipoID === 'diserbo-totale');
     r.doveDiserbo = dis && dis.Settore + '/' + dis.SettoreNome;
     // La piantumazione delle aiuole e quella della siepe sono due lavori, con le loro piante.
@@ -2042,15 +2069,14 @@ try {
     // Un'operazione registrata prima che i settori la ricordassero vale nel primo
     // settore che contiene il suo tipo.
     r.vecchia = settoreDiOperazione({ TipoID: 'pacciamatura' }) === 'aiuole';
-    // Chiuso, un settore dice quante e quali lavorazioni ci sono spuntate.
-    const testaAiuole = [...document.querySelectorAll('#operazioni-check .settore-testa')].find(e => e.textContent.includes('Aiuole'));
-    r.contaAiuole = testaAiuole.querySelector('.settore-conta')?.textContent;
-    r.spuntateAiuole = testaAiuole.nextElementSibling?.textContent || '';
+    // La tessera dice quanti lavori ne arrivano; quali sono si legge in cima.
+    r.contaAiuole = document.querySelector('[data-settore=aiuole] .settore-conta')?.textContent;
+    r.spuntateAiuole = document.getElementById('lavori-fatti').textContent;
     // La ricerca guarda in tutti i settori e dice dove sta ogni lavorazione.
     cercaOperazioni('diserbo');
-    r.trovati = [...document.querySelectorAll('#operazioni-check .op-riga')].map(e => e.textContent.replace(/\s+/g, ' ').trim());
+    r.trovati = [...document.querySelectorAll('#operazioni-check .lav-scelta')].map(e => e.textContent.replace(/\s+/g, ' ').trim());
     cercaOperazioni('DISERBÒ sel');
-    r.senzaAccenti = document.querySelectorAll('#operazioni-check .op-riga').length === 1;
+    r.senzaAccenti = document.querySelectorAll('#operazioni-check .lav-scelta').length === 1;
     cercaOperazioni('zzz');
     r.nessuno = document.getElementById('operazioni-check').textContent.includes('Nessuna lavorazione');
     cercaOperazioni('');
@@ -2062,7 +2088,7 @@ try {
     modificaOperazione(i, 'Tipo_operazione', 'Elettrovalvola');
     modificaOperazione(i, 'Quantita', '2');
     r.irrigazione = contoCorrente.filter(x => x.Voce === 'Elettrovalvola').map(x => x.Quantita + ' ' + x.Unita).join();
-    r.nonFraLeLibere = !document.getElementById('operazioni-libere').textContent.includes('Elettrovalvola');
+    r.fraILavori = document.querySelector('#lavori-fatti input[aria-label=cosa]')?.value !== undefined;
     // Un tipo che non sta in nessun settore si trova lo stesso, in «Altre».
     DB.tipiOperazione.push({ TipoID: 'prova-fuori', Nome: 'Rimozione ceppo', dettaglio: 'niente', Unita: '' });
     r.altre = settoriVisita().some(s => s.SettoreID === '_altre' && s.Tipi.includes('prova-fuori'));
@@ -2083,21 +2109,112 @@ try {
   ok('la piantumazione delle aiuole e quella della siepe sono due lavori',
     settori.duePiantumazioni && settori.toltaSoloSiepe);
   ok('un\'operazione di prima, senza settore, vale nel primo che contiene il suo tipo', settori.vecchia);
-  ok('chiuso, il settore dice quante e quali lavorazioni ci sono spuntate',
+  ok('la tessera dice quanti lavori ne arrivano, e quali sono si legge in cima',
     settori.contaAiuole === '2' && settori.spuntateAiuole.includes('Pacciamatura') && settori.spuntateAiuole.includes('Diserbo totale'),
     settori.contaAiuole + ' · ' + settori.spuntateAiuole);
   // Una riga per lavorazione e settore: il diserbo totale del prato e quello delle
   // aiuole sono due righe, e solo la seconda è spuntata.
   ok('la ricerca guarda in tutti i settori, una riga per settore',
     settori.trovati.length === 3 &&
-    settori.trovati.some(t => t.startsWith('✓') && t.includes('Diserbo totale') && t.includes('Aiuole')) &&
-    settori.trovati.some(t => !t.startsWith('✓') && t.includes('Diserbo totale') && t.includes('Prato')),
+    settori.trovati.some(t => t.includes('✓') && t.includes('Diserbo totale') && t.includes('Aiuole')) &&
+    settori.trovati.some(t => !t.includes('✓') && t.includes('Diserbo totale') && t.includes('Prato')),
     settori.trovati.join(' | '));
   ok('senza badare a maiuscole e accenti, e dice quando non trova niente',
     settori.senzaAccenti && settori.nessuno);
-  ok('l\'irrigazione si scrive a mano, e parte nel conto', settori.irrigazione === '2 n' && settori.nonFraLeLibere,
+  ok('l\'irrigazione si scrive a mano, e parte nel conto', settori.irrigazione === '2 n' && settori.fraILavori,
     settori.irrigazione);
   ok('un tipo fuori dai settori si trova in «Altre»', settori.altre);
+  // ── LAVORI FATTI ──
+  const lavori = await page.evaluate(async () => {
+    const r = {};
+    const prima = { visite: DB.visite, operazioni: DB.operazioni, clienti: DB.clienti, settori: DB.settori };
+    const op = (v, t, settore) => ({ OperazioneID: generateID(), VisitaID: v, TipoID: t, Tipo_operazione: tipoDi(t).Nome, Settore: settore });
+    DB.clienti = [{ ClienteID: 'ls1', Cliente: 'Con storia' }, { ClienteID: 'ls2', Cliente: 'Nuovo' }];
+    DB.visite = [['a', 'ls1'], ['b', 'ls1'], ['c', 'altro']].map(([VisitaID, ClienteID]) => ({ VisitaID, ClienteID, Data: '2026-10-01' }));
+    // Dodici piante in un giorno sono una volta sola: il taglio, in due visite, viene prima.
+    DB.operazioni = [...Array.from({ length: 12 }, () => op('a', 'piantumazione', 'siepe')), op('a', 'taglio-prato', 'prato'), op('b', 'taglio-prato', 'prato'),
+      op('c', 'arieggiatura', 'prato')];
+    const soliti = () => [...document.querySelectorAll('.soliti button')].map(b => b.textContent.trim()).join();
+    const titolo = () => document.querySelector('#lavori-soliti .sotto-titolo')?.textContent;
+    openNuovaVisita();
+    selectVisitaCliente('ls1', 'Con storia');
+    r.soliti = titolo() + ': ' + soliti();
+    document.querySelector('.soliti button:nth-child(2)').click();
+    r.nelSuoSettore = pendingOperazioni[0].Settore;
+    r.restaAlSuoPosto = soliti();
+    // Un secondo tocco toglie il segno, ma non quello che ci si è scritto.
+    document.querySelector('.soliti button:nth-child(2)').click();
+    r.toltoVuoto = pendingOperazioni.length === 0;
+    document.querySelector('.soliti button:nth-child(2)').click();
+    modificaOperazione(0, 'Descrizione', 'Lauro');
+    document.querySelector('.soliti button:nth-child(2)').click();
+    r.scrittoResta = pendingOperazioni.length === 1 && pendingOperazioni[0].Descrizione === 'Lauro';
+    // Il secondo dello stesso lavoro nasce accanto al primo.
+    spuntaOperazione('taglio-prato', 'prato');
+    aggiungiUguale('piantumazione', 'siepe');
+    r.accanto = pendingOperazioni.map(o => o.TipoID).join();
+    document.querySelectorAll('#lavori-fatti .togli')[1].click();
+    r.toltoIlSecondo = pendingOperazioni.map(o => o.TipoID + '/' + o.Descrizione).join();
+    // «+ altro» sulla riga: resta ferma lei, e la nuova compare sotto.
+    const bottone = () => document.querySelector('#lavori-fatti .un-altro');
+    bottone().scrollIntoView({ block: 'center' });
+    const dov = bottone().getBoundingClientRect().top;
+    bottone().click();
+    r.rigaFerma = Math.abs(bottone().getBoundingClientRect().top - dov) <= 1 && pendingOperazioni.length === 3;
+    togliOperazione(1);
+    // «Da completare» porta al campo che manca.
+    vaiAlMancante();
+    r.portaAlCampo = document.activeElement.classList.contains('quanti');
+    selectVisitaCliente('ls2', 'Nuovo');
+    r.senzaStoria = titolo() + ': ' + soliti().replace(/ ✓/g, '');
+    // La ricerca si apre dalla sua tessera, e aprendo un settore si chiude.
+    apriCerca();
+    const campo = document.getElementById('f-op-cerca');
+    r.cercaAperta = campo.style.display === 'block' && document.activeElement === campo;
+    campo.value = 'taglio'; cercaOperazioni('taglio');
+    apriSettore('prato');
+    r.cercaChiusa = campo.style.display === 'none' && campo.value === '' && document.querySelectorAll('#operazioni-check .lav-scelta').length > 3;
+    // Una quantità che manca avvisa e non ferma.
+    pendingFasce = [];
+    const quante = DB.visite.length;
+    r.mancano = pendingOperazioni.filter(o => cosaMancaOperazione(o).length).length;
+    await saveVisita();
+    r.salvata = DB.visite.length === quante + 1;
+    // Riaperta, si legge tutto in cima senza aprire settori; un tipo cancellato si vede ancora.
+    const v = DB.visite[DB.visite.length - 1];
+    DB.operazioni.push({ OperazioneID: 'sparito', VisitaID: v.VisitaID, TipoID: 'non-c-e-piu', Tipo_operazione: 'Tipo cancellato' });
+    openModificaVisita(v.VisitaID);
+    r.riaperta = settoreAperto === '' && document.querySelectorAll('#lavori-fatti .lavoro').length === 3 &&
+      document.getElementById('lavori-fatti').textContent.includes('Tipo cancellato');
+    closeDrawer('overlay-visita');
+    // Il disegno: quello del nome di partenza, neutro per un settore nuovo, o quello scelto.
+    r.disegni = [{ SettoreID: 'prato' }, { SettoreID: 'nuovo' }, { SettoreID: 'nuovo', Disegno: 'muro' }, { SettoreID: 'prato', Disegno: 'neutro' }]
+      .map(disegnoSettore).join();
+    Object.assign(DB, prima);
+    await salvaDB();
+    openVoceArchivio('settori', 'potature');
+    r.inArchivio = document.getElementById('f-arch-Disegno').value;
+    closeDrawer('overlay-archivio');
+    r.barra = [...document.querySelectorAll('#navbar .nav-item')].map(b => b.id.slice(4)).join();
+    return r;
+  });
+  ok('«Di solito qui» propone i lavori di quel cliente, contati per visite', lavori.soliti === 'Di solito qui: Taglio prato,Piantumazione', lavori.soliti);
+  ok('toccato, il lavoro nasce nel settore di allora e il pulsante resta dov\'era',
+    lavori.nelSuoSettore === 'siepe' && lavori.restaAlSuoPosto === 'Taglio prato,Piantumazione ✓', JSON.stringify(lavori));
+  ok('un secondo tocco toglie il segno, ma non quello che ci si è già scritto', lavori.toltoVuoto && lavori.scrittoResta);
+  ok('un altro uguale nasce accanto al primo, e la ✕ toglie il suo',
+    lavori.accanto === 'piantumazione,piantumazione,taglio-prato' && lavori.toltoIlSecondo === 'piantumazione/Lauro,taglio-prato/',
+    lavori.accanto + ' · ' + lavori.toltoIlSecondo);
+  ok('«+ altro» sulla riga di un lavoro non la fa scorrere via', lavori.rigaFerma);
+  ok('«da completare» porta al campo che manca', lavori.portaAlCampo);
+  ok('senza una storia lì propone i più usati, e lo dice', lavori.senzaStoria.startsWith('I più usati: Taglio prato'), lavori.senzaStoria);
+  ok('la ricerca si apre dalla sua tessera, e aprendo un settore si chiude', lavori.cercaAperta && lavori.cercaChiusa);
+  ok('una quantità che manca avvisa e non ferma il salvataggio', lavori.mancano === 1 && lavori.salvata, JSON.stringify(lavori));
+  ok('riaperta la visita i lavori sono tutti in cima, anche di un tipo cancellato', lavori.riaperta);
+  ok('ogni settore ha il suo disegno, neutro se è nuovo, e si sceglie in Archivi',
+    lavori.disegni === 'prato,neutro,muro,neutro' && lavori.inArchivio === 'potature', lavori.disegni + ' · ' + lavori.inArchivio);
+  ok('la barra in fondo: home, prossimi, registro, clienti, impostazioni', lavori.barra === 'home,prossimi,visite,clienti,dati', lavori.barra);
+
   // I settori si cambiano da Archivi: le lavorazioni le raggruppa chi lavora.
   ok('i settori si cambiano da Archivi',
     await page.evaluate(async () => {

@@ -166,10 +166,29 @@ conferma l'orario. Viaggia nel rapportino (`ore.fasce[].data`) senza alzare la
 versione, e in ufficio sta **davanti all'orario** («Lun 21/09/2026», `righeFasce()`);
 i rapportini di prima, senza, mostrano la data della visita.
 
-**Le operazioni si spuntano.** L'elenco viene da `DB.tipiOperazione`, ordinato
-per quanto si usano da quel cliente. Spuntando si apre solo il dettaglio che
-quel tipo richiede (`dettaglio`: niente, concime, semente, fitofarmaco,
-quantita) e i flag prato/siepe li mette il tipo, non l'utente.
+**I «Lavori fatti» sono un elenco solo, in cima**, e i settori servono ad aggiungere.
+Le lavorazioni erano spuntate dentro i settori: per rileggere cosa si era fatto
+bisognava aprirli uno a uno, e una quantità vuota si scopriva in ufficio. Una riga per
+operazione (`rigaLavoro()`): disegno del settore, nome, quantità, unità, ✕, e sotto solo
+quello che quel tipo chiede in più (`dettaglio`: niente, concime, semente, fitofarmaco,
+quantita). L'elenco dei tipi viene da `DB.tipiOperazione`, e i flag prato/siepe li mette
+il tipo, non l'utente.
+
+- **Quello che manca è in ocra e a parole** («Manca il peso», `cosaMancaOperazione()`), e
+  tratteggiato come il prezzo che aspetta in ufficio. **Avvisa e non ferma**: i chili a
+  volte si sanno dopo. Fermano il salvataggio solo i pezzi dell'irrigazione senza quantità
+  e le righe a mano senza «cosa», come prima. Mentre si scrive cambiano i segni e non la
+  riga (`segnaLavoro()`).
+- **La barra in fondo resta in vista**: quanti lavori, quanti da completare — toccata, porta
+  al primo campo che manca — e «Salva e invia».
+- **«Di solito qui»** (`lavoriSoliti()`): i quattro lavori più fatti da quel cliente,
+  contati per visite; senza una storia lì, «I più usati». Quelli già segnati restano al loro
+  posto con la spunta: sparendo, un doppio tocco ne avrebbe segnato un altro.
+- **Aggiungendo, le tessere restano ferme** sotto il dito anche se l'elenco sopra si allunga
+  (`renderOperazioni({ fermo: true })`), o il tocco dopo finirebbe su un altro lavoro.
+- **Un secondo tocco toglie il segno, ma non quello che ci si è scritto**
+  (`toccaLavorazione()`): porta alla riga, e per toglierla c'è la ✕.
+- I campi sono da **16 px** in su: sotto, l'iPhone ingrandisce la pagina entrandoci.
 
 **Le lavorazioni stanno per settore.** Con trenta tipi un elenco solo da scorrere
 col pollice non reggeva, e a voce si dice «sul prato ho fatto…». I settori — Prato,
@@ -180,14 +199,17 @@ arrivati con `DEFAULT_ARRIVATI_DOPO`, come i tipi nuovi che si portavano dietro
 (asporto terriccio, terra vegetale, livellamento, bordura, potatura alberature):
 nessuna versione alzata.
 
-**Un settore aperto alla volta**, e chiusi dicono quante e quali lavorazioni ci
-sono spuntate dentro: nascondere una cosa segnata è il modo migliore per fartela
-dimenticare.
+**Ogni settore è una tessera col suo disegno**, un settore aperto alla volta, e la tessera
+dice quanti lavori ne arrivano. **Il colore sta solo nel disegno** (`DISEGNI`,
+`disegnoSettore()`), chiesto così: coi pulsanti colorati erano otto macchie, e l'ocra di
+«manca qualcosa» si perdeva. Un settore creato in Archivi parte neutro finché non se ne
+sceglie il disegno (`Disegno`, arrivato senza alzare versioni). I tracciati sono di Lucide,
+dentro il file: nessuna libreria.
 
 **Il + accanto a una lavorazione spuntata ne aggiunge un'altra uguale**
 (`aggiungiUguale()`): due concimi diversi sullo stesso prato, due fitofarmaci, dodici
 lauri e tre aceri. È un'operazione in più dello stesso tipo e settore, vuota, con la
-sua riga nel conto; con più d'una ognuna ha la sua ✕. Il + c'è **solo dove c'è
+sua riga nel conto, accanto alla prima. Il + sta nel settore e sulla riga del lavoro, e c'è **solo dove c'è
 qualcosa da distinguere** — un prodotto, una quantità, un «cosa» (`haDettaglio()`):
 due tagli prato nella stessa visita sarebbero la stessa cosa detta due volte. Era
 nato per le piante, col bottone «+ Un'altra pianta»; adesso è lo stesso per tutte.
@@ -199,11 +221,11 @@ lavori diversi, con le loro piante e le loro quantità: ogni operazione ricorda 
 settore dove è nata (`Settore`, e `SettoreNome` che viaggia nel rapportino come
 `settore` e in ufficio si legge accanto all'operazione). Le operazioni registrate
 prima valgono nel primo settore che contiene il loro tipo (`settoreDiOperazione()`).
-Sopra c'è una **ricerca** che guarda in tutti i settori senza badare ad accenti e
+L'ultima tessera è la **ricerca**, che guarda in tutti i settori senza badare ad accenti e
 maiuscole: una riga per lavorazione e settore, col settore accanto. Un tipo che non sta
 in nessun settore finisce in **«Altre»**, in fondo: un tipo creato ieri si deve
-trovare lo stesso. Aprendo una visita già fatta si apre il settore della prima
-cosa spuntata.
+trovare lo stesso. Aprendo una visita già fatta i settori restano chiusi: quello che si
+è fatto è già tutto in cima.
 
 **Un settore `Libero` ha righe scritte a mano** — cosa, quanti, unità — per i lavori
 dove le voci cambiano ogni volta: l'irrigazione (un'elettrovalvola, sei
@@ -262,7 +284,8 @@ di un giorno è un'informazione, il vuoto no.
 già evidenzia, e il suo ＋ faceva quello che fanno le schede «Nuova visita» e
 «Nuovo cliente» della home: era spazio tolto alla schermata per dire due volte la
 stessa cosa. Le **impostazioni** (la pagina Dati e backup) sono l'ultima voce della
-barra in basso, con le altre. Le voci sono in minuscolo: in maiuscolo cinque non ci
+barra in basso, che va in quest'ordine: Home, Prossimi, Registro, Clienti,
+Impostazioni. Le voci sono in minuscolo: in maiuscolo cinque non ci
 stavano.
 
 Resta un **titoletto** piccolo, `#titoletto`, sulla stessa fascia scura: senza, si
@@ -316,8 +339,8 @@ per una: erano ore e operazioni dette una seconda volta. Si calcolano lo stesso,
 stanno in `contoCorrente` e partono col rapportino come prima; si leggono nel
 riepilogo **«Cosa parte per il conto»**, aperto e separato da una riga — chiuso lo
 si apriva a ogni visita, ed è l'ultima cosa che si guarda prima di mandare — e si
-correggono in ufficio. Sotto, **«Salva e invia»** è il bottone scuro e viene per
-primo: è quello di tutti i giorni; «Salva» da solo serve a fermarsi a metà.
+correggono in ufficio. **«Salva e invia»** è il bottone scuro, nella barra sempre in vista:
+è quello di tutti i giorni; «Salva» da solo sta in fondo, e serve a fermarsi a metà.
 Dal telefono non si toglie più il trasferimento né si ritocca la manodopera: le
 ore si correggono sulla fascia, il resto lo decide chi fattura.
 
@@ -691,7 +714,7 @@ chiama «rapportino» — quindi chi aggiunge un documento aggiunge anche la sua
 lì.
 
 E l'errore si legge **accanto al documento che non è partito**, non solo sul banner
-in home: chi cerca una prenotazione ferma sta sulla pagina Appuntamenti, e «da
+in home: chi cerca una prenotazione ferma sta sulla pagina Prossimi, e «da
 consegnare» senza un perché non dice cosa fare. Per un po' l'errore è stato solo
 in home, e ha fatto perdere mezza giornata a capire cosa fosse rotto.
 
@@ -2150,7 +2173,12 @@ dal blu. Chi un giorno volesse rifare la cromia ha questo vincolo: gli stati del
 lavagna vengono prima.
 
 Le due app usano la stessa palette. I verdi rimasti sul telefono — la pastiglia
-del prato, quella della siepe — non sono cromia: dicono di che pianta si parla.
+del prato, quella della siepe — non sono cromia: dicono di che pianta si parla. Lo
+stesso vale per i **disegni dei settori** nella visita.
+
+**Lo stile nuovo comincia dalla visita**: fondo grigio chiaro, pulsanti bianchi col bordo
+sottile, scritte scure, colore solo nei disegni. Scelto fra quattro disegni di prova; provato
+in giardino, deve passare a home, clienti, registro e prossimi, che per ora sono di prima.
 
 **Niente corsivo e niente graziati.** I nomi dei clienti erano in Playfair Display,
 un graziato ad alto contrasto, e le note dell'agenda in corsivo: tutti e due si

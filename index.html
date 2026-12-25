@@ -30,6 +30,10 @@
   --earth-light: #f6ecd8;
   --cream: #faf7f0;
   --white: #ffffff;
+  --fondo: #f3f4f0;
+  --fondo-campo: #f0f1ec;
+  --bordo-tessera: #d5d9cf;
+  --manca: #7d4f00;
   --text: #1f1c17;
   --text-mid: #4a443a;
   --text-light: #8a8175;
@@ -108,7 +112,7 @@ html, body {
   font-family: var(--font-body);
   color: var(--text-light);
   /* In minuscolo e senza spaziatura: in maiuscolo cinque voci non ci stavano, e
-     «Appuntamenti» e «Impostazioni» si toccavano. */
+     le più lunghe si toccavano. */
   font-size: 0.66rem; font-weight: 500;
   min-width: 0; white-space: nowrap;
 }
@@ -473,24 +477,74 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
   font-size: 0.85rem; font-weight: 600; color: var(--inchiostro);
 }
 .ore-totale span:last-child { font-size: 1.2rem; font-family: var(--font-display); }
-.op-riga {
-  display: flex; align-items: center; gap: 10px;
-  padding: 11px 2px; border-bottom: 1px solid var(--border);
-  cursor: pointer; font-size: 0.9rem;
-}
-.op-box {
-  width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0;
-  border: 2px solid var(--velo); background: var(--white);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 0.78rem; color: var(--white);
-}
-.op-riga.on .op-box { background: var(--inchiostro-tenue); border-color: var(--inchiostro-tenue); }
-.op-riga.on { font-weight: 600; color: var(--inchiostro); }
-.op-dett { display: flex; gap: 8px; align-items: center; padding: 2px 0 12px 32px; }
-.op-dett select { flex: 1; min-width: 0; padding: 9px 8px; font-size: 0.85rem; }
-.op-dett input[type=number] { width: 76px; padding: 9px 6px; text-align: right; font-size: 0.85rem; }
-.op-dett input[type=text] { flex: 1; min-width: 0; padding: 9px 8px; font-size: 0.85rem; }
-.op-dett .unita { font-size: 0.78rem; color: var(--text-light); min-width: 36px; }
+/* ── LAVORI FATTI ──
+   Pulsanti neutri e colore solo nel disegno del settore: si riconosce il lavoro
+   prima di leggerlo, e l'ocra resta libera di dire l'unica cosa urgente — qui manca
+   qualcosa. È lo stile che poi prende tutta l'app. */
+#overlay-visita .drawer { background: var(--fondo); padding-bottom: 0; overflow-anchor: none; }
+#overlay-visita .drawer-body { padding-left: 16px; padding-right: 16px; }
+.disegno { flex: none; display: block; }
+#overlay-visita .rapporto-sez { font-size: 1.15rem; text-transform: none; letter-spacing: 0; border-bottom: none; margin: 26px 0 8px; padding-bottom: 0; }
+.sotto-titolo { font-size: 0.95rem; font-weight: 700; color: var(--inchiostro); margin: 20px 0 9px; }
+#lavori-fatti { background: var(--white); border: 1px solid var(--bordo-tessera); border-radius: 18px; overflow: hidden; }
+.lavori-vuoto { padding: 16px; font-size: 0.9rem; color: var(--text-mid); }
+.lavoro { padding: 8px 4px 8px 12px; }
+.lavoro + .lavoro { border-top: 1px solid #eceee8; }
+.lavoro-testa, .lavoro-altro { display: flex; align-items: center; gap: 8px; }
+.lavoro-testa { min-height: 46px; }
+.lavoro-altro { padding: 6px 8px 4px 39px; }
+.lavoro-nome { flex: 1; min-width: 0; font-weight: 700; font-size: 0.95rem; line-height: 1.25; overflow-wrap: anywhere; padding-left: 3px; }
+.lavoro-nome small { display: block; font-weight: 500; font-size: 0.8rem; color: var(--text-mid); margin-top: 2px; }
+/* Mai sotto i 16 px: l'iPhone ingrandisce la pagina entrando in un campo più piccolo. */
+.lavoro input[type=text], .lavoro select { height: 44px; min-width: 0; border: 1px solid transparent; border-radius: 12px;
+  background: var(--fondo-campo); color: var(--text); font-family: var(--font-body); font-size: 16px; padding: 0 10px; }
+.lavoro input[type=text]:focus, .lavoro select:focus { outline: none; border-color: var(--inchiostro-tenue); }
+.lavoro input.quanti { width: 70px; flex: none; text-align: center; font-weight: 700; font-size: 17px; padding: 0 4px; }
+.lavoro .quanti::placeholder { font-size: 13px; font-weight: 700; color: var(--manca); opacity: 1; }
+.lavoro .largo { flex: 1; }
+.lavoro input.prezzo { width: 84px; flex: none; text-align: right; }
+.lavoro .unita { flex: none; min-width: 20px; font-size: 0.85rem; color: var(--text-mid); }
+.lavoro select.unita { width: 76px; color: var(--text); }
+.lavoro .togli { flex: none; width: 40px; height: 44px; border: none; background: none; color: var(--text-mid); font-size: 1.05rem; cursor: pointer; }
+.lavoro.manca { background: #fff3d1; }
+.lavoro.manca .lavoro-nome small { color: var(--manca); font-weight: 700; }
+.lavoro.manca input, .lavoro.manca select { background: var(--white); }
+/* Tratteggiato come il prezzo che aspetta in ufficio: il colore da solo non basta. */
+.lavoro.manca .vuoto { border: 2px dashed #a66a00; }
+.lavoro.mostra { box-shadow: inset 0 0 0 2px var(--inchiostro-tenue); }
+.soliti { display: flex; flex-wrap: wrap; gap: 8px; }
+.soliti button { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 6px 13px;
+  border: 1px solid var(--bordo-tessera); border-radius: 14px; background: var(--white); color: var(--text);
+  font-family: var(--font-body); font-size: 0.9rem; font-weight: 700; text-align: left; cursor: pointer; }
+#settori-griglia { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; scroll-margin-top: 48px; }
+#settori-griglia button { position: relative; min-width: 0; min-height: 86px; padding: 8px 2px; border: 1px solid var(--bordo-tessera);
+  border-radius: 16px; background: var(--white); color: var(--text); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+  font-family: var(--font-body); font-size: 0.74rem; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+#settori-griglia button[aria-pressed=true] { border-color: var(--inchiostro); box-shadow: inset 0 0 0 1.5px var(--inchiostro); }
+.settore-conta { position: absolute; top: 5px; right: 5px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: var(--inchiostro); color: var(--white); font-size: 0.75rem; display: grid; place-items: center; }
+#f-op-cerca { margin-top: 12px; font-size: 16px; }
+.settore-corpo { margin-top: 12px; padding: 4px 12px 8px; background: var(--white); border: 1px solid var(--bordo-tessera); border-radius: 18px; }
+.lav-scelta { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #eceee8; }
+.lav-scelta:last-child { border-bottom: none; }
+.lav-scelta > button { min-height: 48px; border: none; background: none; color: var(--text); font-family: var(--font-body); cursor: pointer; }
+.lav-tocca { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 2px; font-size: 0.95rem; text-align: left; }
+.lav-tocca > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lav-tocca small { display: block; font-size: 0.78rem; color: var(--text-mid); font-weight: 500; }
+.lav-segno { flex: none; font-size: 1.15rem; font-weight: 600; color: var(--inchiostro-tenue); }
+.lav-scelta.on .lav-tocca { font-weight: 700; }
+.lav-scelta.on .lav-segno { font-size: 0.8rem; }
+.un-altro { flex: none; border: 1px solid var(--bordo-tessera) !important; border-radius: 12px; background: var(--white) !important;
+  min-height: 40px !important; padding: 0 11px; font: 700 0.8rem var(--font-body); color: var(--inchiostro-tenue); cursor: pointer; white-space: nowrap; }
+/* Resta in fondo mentre si scorre: quanti lavori ci sono e se manca qualcosa si
+   deve sapere senza tornare su. */
+.barra-visita { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 12px; margin-top: 18px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--white); border-top: 1px solid var(--bordo-tessera); }
+#visita-conta { flex: 1; min-width: 0; min-height: 44px; border: none; background: none; text-align: left; cursor: pointer;
+  font-family: var(--font-body); font-size: 1rem; font-weight: 700; color: var(--text); }
+#visita-conta small { display: block; font-size: 0.85rem; font-weight: 700; color: var(--manca); }
+.barra-visita .btn { width: auto; min-width: 170px; min-height: 52px; border-radius: 16px; font-size: 1rem; font-weight: 700; background: var(--inchiostro); }
 /* Il verde dice se il suo peso è quello della discarica: spuntato a mano da un
    certificato, o quadrato con un conferimento. */
 .pesato-check { display: inline-flex; align-items: center; gap: 4px; font-size: 0.74rem; color: var(--text-mid); white-space: nowrap; }
@@ -511,43 +565,21 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
 .conf-storico { margin-top: 18px; }
 .conf-storico-riga { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.82rem; }
 .conf-storico-riga span { flex: 1; min-width: 0; }
-.op-pianta input[type=number] { width: 64px; }
 /* Il cliente di passaggio: tre righe scritte qui, che viaggiano col rapportino e
    non finiscono in anagrafica. */
 .passaggio { margin-top: 6px; padding: 8px 10px; border: 1px dashed var(--velo); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
 .passaggio-testa { display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; color: var(--text-light); }
 .passaggio-testa button { background: none; border: none; cursor: pointer; color: var(--text-light); font-size: 1rem; }
 .tag-passaggio { font-size: 0.7rem; font-weight: 600; color: var(--text-light); }
-/* Piccolo e a destra, ma grande abbastanza per il pollice: è un bottone dentro
-   una riga che si tocca per spuntare. */
-.op-piu {
-  flex-shrink: 0; width: 30px; height: 30px; border-radius: 8px; padding: 0;
-  border: 1px solid var(--velo); background: var(--white); color: var(--inchiostro-tenue);
-  font-size: 1.1rem; font-weight: 600; line-height: 1; cursor: pointer;
-}
 .scelte-arch { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; }
 .scelte-arch label { display: flex; align-items: center; gap: 8px; }
 .op-insieme { font-size: 0.72rem; color: var(--text-light); }
 .lav-spunte { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 2px; }
 .lav-spunta { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; }
 .lav-spunta input { width: 18px; height: 18px; margin: 0; accent-color: var(--inchiostro-tenue); }
-/* I settori della visita: una testata che si apre, e chiusa dice cosa c'è di
-   spuntato dentro. Il conteggio è una pastiglia, la freccia dice da che parte va. */
-.settore-testa { display: flex; align-items: center; gap: 10px; padding: 12px 2px;
-  border-bottom: 1px solid var(--border); cursor: pointer; font-size: 0.95rem; font-weight: 600; color: var(--text); }
-.settore-testa.aperto { color: var(--inchiostro); }
-.settore-freccia { width: 14px; color: var(--text-light); font-size: 0.8rem; }
-.settore-conta { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--inchiostro-tenue);
-  color: var(--white); font-size: 0.75rem; display: flex; align-items: center; justify-content: center; }
-.settore-spuntate { font-size: 0.78rem; color: var(--inchiostro-tenue); padding: 4px 2px 10px 24px; border-bottom: 1px solid var(--border); margin-top: -1px; }
-.settore-corpo { padding-left: 14px; border-left: 2px solid var(--velo); margin: 0 0 6px 6px; }
-.riga-settore input[aria-label="quanti"] { width: 64px; flex: none; text-align: right; }
-.riga-settore select { flex: none; width: 76px; }
 /* I pezzi del catalogo dell'irrigazione: la categoria, poi il pezzo. */
 .pezzo-nome { flex: 1; min-width: 0; font-size: 0.86rem; overflow-wrap: anywhere; }
 .pezzo-nome small { display: block; font-size: 0.72rem; color: var(--text-light); }
-.riga-pezzo { padding: 10px 0 0; }
-.riga-pezzo .unita { min-width: 28px; }
 #scelta-pezzi { padding: 14px 0 10px; }
 #elenco-pezzi { padding-top: 6px; }
 .categorie-pezzi { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -559,11 +591,6 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
 .pezzo-scelta { display: flex; align-items: center; gap: 10px; padding: 11px 2px; border-bottom: 1px solid var(--border); cursor: pointer; }
 .pezzo-scelta .piu { color: var(--inchiostro-tenue); font-weight: 600; }
 .pezzo-scelta.gia .piu { font-size: 0.78rem; }
-.op-libera {
-  display: flex; align-items: center; gap: 10px;
-  padding: 11px 2px; border-bottom: 1px solid var(--border);
-  font-size: 0.9rem; font-weight: 600; color: var(--inchiostro);
-}
 
 .rapp-testa { padding: 4px 0 6px; }
 .rapp-cliente { font-family: var(--font-display); font-size: 1.3rem; font-weight: 600; color: var(--inchiostro); }
@@ -911,14 +938,14 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
     <button class="nav-item active" id="nav-home" onclick="navTo('home')">
       <span class="icon">🏠</span><span>Home</span>
     </button>
-    <button class="nav-item" id="nav-clienti" onclick="navTo('clienti')">
-      <span class="icon">👥</span><span>Clienti</span>
+    <button class="nav-item" id="nav-prossimi" onclick="navTo('prossimi')">
+      <span class="icon">📅</span><span>Prossimi</span>
     </button>
     <button class="nav-item" id="nav-visite" onclick="navTo('visite')">
       <span class="icon">📋</span><span>Registro</span>
     </button>
-    <button class="nav-item" id="nav-prossimi" onclick="navTo('prossimi')">
-      <span class="icon">📅</span><span>Appuntamenti</span>
+    <button class="nav-item" id="nav-clienti" onclick="navTo('clienti')">
+      <span class="icon">👥</span><span>Clienti</span>
     </button>
     <button class="nav-item" id="nav-dati" onclick="navTo('dati')">
       <span class="icon">⚙️</span><span>Impostazioni</span>
@@ -1284,12 +1311,15 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
       <button type="button" class="btn btn-secondary btn-sm" onclick="aggiungiFascia()">+ Aggiungi fascia</button>
       <div class="ore-totale"><span>Totale</span><span id="ore-totale-val">0,00 h</span></div>
 
-      <div class="rapporto-sez">Operazioni</div>
+      <div class="rapporto-sez">Lavori fatti</div>
       <div id="op-promemoria" class="dati-nota" style="display:none; margin-bottom:8px"></div>
-      <input type="search" class="form-control" id="f-op-cerca" placeholder="🔍 Cerca una lavorazione…"
-             autocomplete="off" oninput="cercaOperazioni(this.value)" style="margin-bottom:8px">
+      <div id="lavori-fatti"></div>
+      <div id="lavori-soliti"></div>
+      <div class="sotto-titolo">Aggiungi da un settore</div>
+      <div id="settori-griglia"></div>
+      <input type="search" class="form-control" id="f-op-cerca" placeholder="Cerca una lavorazione o un pezzo" style="display:none"
+             autocomplete="off" oninput="cercaOperazioni(this.value)">
       <div id="operazioni-check"></div>
-      <div id="operazioni-libere"></div>
 
       <div class="rapporto-sez">Altro</div>
       <div id="conto-righe"></div>
@@ -1312,13 +1342,15 @@ select.form-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='ht
       <button class="btn btn-secondary" onclick="prenotaDaVisita()">📅 Prenota il prossimo intervento</button>
       <div style="height:14px"></div>
 
-      <!-- Salva e invia è quello di tutti i giorni: scuro e per primo. Salva da
-           solo serve a fermarsi a metà, e si usa di rado. -->
-      <button class="btn btn-primary" id="btn-salva-invia" onclick="saveVisita({ invia: true })">📧 Salva e invia</button>
-      <div style="height:8px"></div>
+      <!-- «Salva e invia» è quello di tutti i giorni, e sta nella barra in fondo.
+           Salva da solo serve a fermarsi a metà, e si usa di rado. -->
       <button class="btn btn-secondary" id="btn-salva-visita" onclick="saveVisita()">💾 Salva</button>
       <div style="height:8px"></div>
       <button class="btn btn-secondary" onclick="closeDrawer('overlay-visita')">Annulla</button>
+    </div>
+    <div class="barra-visita">
+      <button type="button" id="visita-conta" onclick="vaiAlMancante()"></button>
+      <button class="btn btn-primary" id="btn-salva-invia" onclick="saveVisita({ invia: true })">Salva e invia</button>
     </div>
   </div>
 </div>
@@ -1759,7 +1791,7 @@ function navTo(page) {
   document.getElementById('page-'+page).classList.add('active');
   document.getElementById('nav-'+page)?.classList.add('active');
   currentPage = page;
-  const titoli = { clienti: 'Clienti', visite: 'Registro', prossimi: 'Appuntamenti',
+  const titoli = { clienti: 'Clienti', visite: 'Registro', prossimi: 'Prossimi',
     rilievi: 'Rilievi', dati: 'Impostazioni' };
   const titoletto = document.getElementById('titoletto');
   titoletto.textContent = titoli[page] || '';
@@ -2308,6 +2340,7 @@ function useGPS() {
 // all'altra proprio alla fine di una giornata in cui si è stanchi.
 let pendingFromVisita = false;
 let settoreAperto = '';      // il settore aperto della visita, uno alla volta
+let cercaAperta = false;     // la casella di ricerca, aperta dalla tessera «Cerca»
 let ricercaOperazioni = '';  // quello che è scritto nella casella di ricerca
 let oreEreditate = '';   // ore di una visita registrata prima delle fasce orarie
 let dataVisitaPrima = '';   // la data della visita prima dell'ultimo cambio: le fasce su quel giorno la seguono
@@ -2524,83 +2557,236 @@ function componentiDi(insieme) {
   return String(insieme.Insieme || '').split(',').map(x => x.trim()).filter(Boolean)
     .map(tipoDi).filter(t => t && !eInsieme(t));
 }
-// Una lavorazione dentro il suo settore. `nota` dice dove sta quando la si trova
-// con la ricerca.
-function rigaOperazione(tipo, settoreID, nota) {
-  const ops = opDelTipo(tipo.TipoID, settoreID);
-  // Il + accanto a una lavorazione spuntata ne aggiunge un'altra uguale: due
-  // concimi diversi sullo stesso prato, dodici lauri e tre aceri. Solo dove c'è
-  // qualcosa da distinguere — un prodotto, una quantità, un «cosa»: due tagli
-  // prato nella stessa visita sarebbero la stessa cosa detta due volte.
-  const piu = ops.length && haDettaglio(tipo)
-    ? `<button type="button" class="op-piu" onclick="event.stopPropagation(); aggiungiUguale('${perOnclick(tipo.TipoID)}', '${perOnclick(settoreID)}')"
-         title="Aggiungine un'altra" aria-label="Aggiungi un'altra ${perValore(tipo.Nome)}">+</button>`
-    : '';
-  const riga = `<div class="op-riga ${ops.length ? 'on' : ''}" onclick="spuntaOperazione('${perOnclick(tipo.TipoID)}', '${perOnclick(settoreID)}')">
-      <span class="op-box">${ops.length ? '✓' : ''}</span>
-      <span style="flex:1">${perValore(tipo.Nome)}</span>
-      ${nota ? `<span class="op-insieme">${perValore(nota)}</span>` : ''}
-      ${piu}
-    </div>`;
-  return riga + ops.map(o => dettaglioOperazione(tipo, o)).join('');
-}
-
 const haDettaglio = tipo => ePiantumazione(tipo) ||
   ['concime', 'semente', 'fitofarmaco', 'quantita'].includes(tipo.dettaglio) || isSi(tipo.ChiedeCosa);
 
-// Spuntare apre solo i campi che quell'operazione richiede davvero: un taglio
-// prato non chiede niente, una concimazione chiede prodotto e quantità.
-function dettaglioOperazione(tipo, op) {
-  const i = pendingOperazioni.indexOf(op);
-  const elenchi = {
-    concime:     { coll:'concimi',     id:'ConcimeID',     nome:'Concime' },
-    semente:     { coll:'sementi',     id:'SementeID',     nome:'Nome_commerciale' },
-    fitofarmaco: { coll:'fitofarmaci', id:'FitofarmacaID', nome:'Nome_commerciale' },
-  };
-  const e = elenchi[tipo.dettaglio];
-  const campi = [];
-  if (ePiantumazione(tipo)) {
+const PRODOTTI_OPERAZIONE = {
+  concime:     { coll:'concimi',     id:'ConcimeID',     nome:'Concime' },
+  semente:     { coll:'sementi',     id:'SementeID',     nome:'Nome_commerciale' },
+  fitofarmaco: { coll:'fitofarmaci', id:'FitofarmacaID', nome:'Nome_commerciale' },
+};
+
+// ── I DISEGNI DEI SETTORI ──
+// Il colore dice il settore, e sta solo nel disegno: con i pulsanti colorati erano
+// otto macchie, e l'ocra di «manca qualcosa» si perdeva in mezzo. Un settore creato
+// in Archivi parte neutro finché non se ne sceglie uno (`Disegno`, arrivato senza
+// alzare versioni: chi non ce l'ha usa quello del suo nome di partenza).
+// Tracciati di Lucide (lucide.dev), licenza ISC, © Lucide Contributors.
+const DISEGNI = {
+  neutro: { nome: 'Neutro', colore: '#24211c', d: '<path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/>' },
+  prato: { nome: 'Germoglio, verde', colore: '#2f7d32', d: '<path d="M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3"/><path d="M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4"/><path d="M5 21h14"/>' },
+  aiuole: { nome: 'Fiore, rosa', colore: '#b0306a', d: '<path d="M12 5a3 3 0 1 1 3 3m-3-3a3 3 0 1 0-3 3m3-3v1M9 8a3 3 0 1 0 3 3M9 8h1m5 0a3 3 0 1 1-3 3m3-3h-1m-2 3v-1"/><circle cx="12" cy="8" r="2"/><path d="M12 10v12"/><path d="M12 22c4.2 0 7-1.667 7-5-4.2 0-7 1.667-7 5"/><path d="M12 22c-4.2 0-7-1.667-7-5 4.2 0 7 1.667 7 5"/>' },
+  potature: { nome: 'Forbici, blu', colore: '#2560b8', d: '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>' },
+  siepe: { nome: 'Staccionata, oliva', colore: '#5b6b12', d: '<path d="M4 3 2 5v15c0 .6.4 1 1 1h2c.6 0 1-.4 1-1V5Z"/><path d="M6 8h4"/><path d="M6 18h4"/><path d="m12 3-2 2v15c0 .6.4 1 1 1h2c.6 0 1-.4 1-1V5Z"/><path d="M14 8h4"/><path d="M14 18h4"/><path d="m20 3-2 2v15c0 .6.4 1 1 1h2c.6 0 1-.4 1-1V5Z"/>' },
+  irrigazione: { nome: 'Gocce, petrolio', colore: '#087886', d: '<path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05"/><path d="M12.56 6.6A11 11 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/>' },
+  piantumazione: { nome: 'Vanga, marrone', colore: '#8a4b1a', d: '<path d="M21.56 4.56a1.5 1.5 0 0 1 0 2.122l-.47.47a3 3 0 0 1-4.212-.03 3 3 0 0 1 0-4.243l.44-.44a1.5 1.5 0 0 1 2.121 0z"/><path d="M3 22a1 1 0 0 1-1-1v-3.586a1 1 0 0 1 .293-.707l3.355-3.355a1.205 1.205 0 0 1 1.704 0l3.296 3.296a1.205 1.205 0 0 1 0 1.704l-3.355 3.355a1 1 0 0 1-.707.293z"/><path d="m9 15 7.879-7.878"/>' },
+  trattamenti: { nome: 'Spruzzatore, viola', colore: '#6b3fa0', d: '<path d="m12 19 8-3"/><path d="M14 6h-2"/><path d="M18 8.172V5a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v3.172"/><path d="m20 11-8 3"/><path d="M20 20a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-9a3 3 0 0 1 3-3h2a3 3 0 0 1 3 3z"/><path d="M4 10h.01"/><path d="M4 2h.01"/><path d="M4 6h.01"/><path d="M8 4h.01"/><path d="M8 8h.01"/>' },
+  alberi: { nome: 'Alberi, verde scuro', colore: '#1d5c3a', d: '<path d="M10 10v.2A3 3 0 0 1 8.9 16H5a3 3 0 0 1-1-5.8V10a3 3 0 0 1 6 0"/><path d="M7 16v6"/><path d="M13 19v3"/><path d="M12 19h8.3a1 1 0 0 0 .7-1.7L18 14h.3a1 1 0 0 0 .7-1.7L16 9h.2a1 1 0 0 0 .8-1.7L13 3l-1.4 1.5"/>' },
+  muro: { nome: 'Muro, mattone', colore: '#a3402a', d: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 9v6"/><path d="M16 15v6"/><path d="M16 3v6"/><path d="M3 15h18"/><path d="M3 9h18"/><path d="M8 15v6"/><path d="M8 3v6"/>' },
+  ascia: { nome: 'Ascia, grigio', colore: '#4d5660', d: '<path d="m14 12-8.381 8.38a1 1 0 0 1-3.001-3L11 9"/><path d="M15 15.5a.5.5 0 0 0 .5.5A6.5 6.5 0 0 0 22 9.5a.5.5 0 0 0-.5-.5h-1.672a2 2 0 0 1-1.414-.586l-5.062-5.062a1.205 1.205 0 0 0-1.704 0L9.352 5.648a1.205 1.205 0 0 0 0 1.704l5.062 5.062A2 2 0 0 1 15 13.828z"/>' },
+  camion: { nome: 'Camion, grigio', colore: '#4d5660', d: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>' },
+  chiave: { nome: 'Chiave inglese, blu scuro', colore: '#33428f', d: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/>' },
+  neve: { nome: 'Neve, azzurro', colore: '#1c6f9c', d: '<path d="m10 20-1.25-2.5L6 18"/><path d="M10 4 8.75 6.5 6 6"/><path d="m14 20 1.25-2.5L18 18"/><path d="m14 4 1.25 2.5L18 6"/><path d="m17 21-3-6h-4"/><path d="m17 3-3 6 1.5 3"/><path d="M2 12h6.5L10 9"/><path d="m20 10-1.5 2 1.5 2"/><path d="M22 12h-6.5L14 15"/><path d="m4 10 1.5 2L4 14"/><path d="m7 21 3-6-1.5-3"/><path d="m7 3 3 6h4"/>' },
+  cerca: { nome: '', colore: '#24211c', d: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>' },
+};
+const disegnoSettore = s => (s && (DISEGNI[s.Disegno] ? s.Disegno : DISEGNI[s.SettoreID] ? s.SettoreID : '')) || 'neutro';
+function disegno(nome, misura) {
+  const x = DISEGNI[nome] || DISEGNI.neutro;
+  return `<svg class="disegno" width="${misura}" height="${misura}" viewBox="0 0 24 24" fill="none" stroke="${x.colore}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${x.d}</svg>`;
+}
+
+// ── LAVORI FATTI ──
+// Quello che si è fatto stava spuntato dentro i settori: per rileggerlo bisognava
+// aprirli uno a uno, e una quantità lasciata vuota si scopriva in ufficio. Adesso i
+// lavori sono un elenco solo, in cima, coi campi da riempire lì; i settori servono
+// ad aggiungere. Nessuna riga nasce da sola: «Di solito qui» propone, e tocca chi c'era.
+
+// Cosa manca a un lavoro perché dica tutto. È un avviso e non un blocco: i chili a
+// volte si sanno dopo. Un prodotto si chiede solo se in archivio ce n'è da scegliere.
+function cosaMancaOperazione(o) {
+  const vuoto = v => !String(v ?? '').trim();
+  const mancano = [];
+  const tipo = o.TipoID ? tipoDi(o.TipoID) : null;
+  if (o.TipoID && !tipo) return mancano;          // il tipo è stato cancellato: resta com'era
+  if (!o.TipoID && !o.Settore) return mancano;    // le operazioni libere di prima erano solo un nome
+  const e = tipo && PRODOTTI_OPERAZIONE[tipo.dettaglio];
+  if (e && DB[e.coll].length && vuoto(o[e.id])) mancano.push('prodotto');
+  if (ePiantumazione(tipo) && vuoto(o.Descrizione)) mancano.push('pianta');
+  if (tipo ? isSi(tipo.ChiedeCosa) && vuoto(o.Descrizione) : vuoto(o.Tipo_operazione)) mancano.push('descrizione');
+  if ((!tipo || e || tipo.dettaglio === 'quantita' || ePiantumazione(tipo)) && !(parseFloat(o.Quantita) > 0)) {
+    mancano.push(tipo && tipo.VoceID === VOCE_VERDE ? 'peso' : 'quantità');
+  }
+  return mancano;
+}
+
+function scriviMancanze(mancano) {
+  if (!mancano.length) return '';
+  const articolo = { prodotto: 'il prodotto', peso: 'il peso' };
+  return mancano.length === 1 ? 'Manca ' + (articolo[mancano[0]] || 'la ' + mancano[0]) : 'Mancano ' + mancano.join(' e ');
+}
+
+function settoreDelLavoro(o) {
+  const id = o.TipoID ? settoreDiOperazione(o) : o.Settore;
+  return settoriVisita().find(s => s.SettoreID === id) || null;
+}
+
+const sottoIlLavoro = o => scriviMancanze(cosaMancaOperazione(o)) ||
+  settoreDelLavoro(o)?.Nome || (o.Settore && o.SettoreNome) || 'Altro';
+
+// Una riga per lavoro: nome, quantità, unità e ✕. Sotto, solo quello che quel lavoro
+// chiede in più: un taglio prato non chiede niente, una concimazione il prodotto.
+function rigaLavoro(o) {
+  const i = pendingOperazioni.indexOf(o);
+  const tipo = o.TipoID ? tipoDi(o.TipoID) : null;
+  const aMano = !o.TipoID && !!o.Settore && !o.Pezzo;
+  const pianta = ePiantumazione(tipo);
+  const e = tipo && PRODOTTI_OPERAZIONE[tipo.dettaglio];
+  const mancano = cosaMancaOperazione(o);
+  const vuoto = cosa => mancano.includes(cosa) ? ' vuoto' : '';
+  const verde = !!tipo && tipo.VoceID === VOCE_VERDE;
+  const altro = [];
+  if (pianta) {
     // Il prezzo delle piante si scrive qui, ed è l'unico: sta sull'etichetta del
     // vaso, e in ufficio per saperlo bisognerebbe andare in vivaio. Tutto il resto
     // del listino resta dell'ufficio.
-    const piu = opDelTipo(tipo.TipoID, settoreDiOperazione(op)).length > 1;
-    return `<div class="op-dett op-pianta">
-      <input type="text" placeholder="Pianta" value="${perValore(op.Descrizione)}" oninput="modificaOperazione(${i}, 'Descrizione', this.value)">
-      <input type="number" step="1" min="0" placeholder="n" value="${perValore(op.Quantita)}" oninput="modificaOperazione(${i}, 'Quantita', this.value)" aria-label="quante">
-      <input type="number" step="any" min="0" placeholder="€ cad." value="${perValore(op.Prezzo)}" oninput="modificaOperazione(${i}, 'Prezzo', this.value)" aria-label="prezzo di una">
-      ${piu ? `<button type="button" class="via" onclick="togliOperazione(${i})" title="Togli questa pianta">✕</button>` : ''}
-    </div>`;
+    altro.push(`<input type="text" class="largo${vuoto('pianta')}" data-cosa="pianta" placeholder="Pianta" value="${perValore(o.Descrizione)}" oninput="modificaOperazione(${i}, 'Descrizione', this.value)" aria-label="pianta">`);
+    altro.push(`<input type="text" inputmode="decimal" class="prezzo" placeholder="€ cad." value="${perValore(formattaQuantita(o.Prezzo))}" oninput="modificaOperazione(${i}, 'Prezzo', this.value.replace(',', '.'))" aria-label="prezzo di una">`);
   }
   if (e) {
-    const opzioni = DB[e.coll].map(p =>
-      `<option value="${perValore(p[e.id])}" ${op[e.id] == p[e.id] ? 'selected' : ''}>${perValore(p[e.nome])}</option>`).join('');
-    campi.push(`<select onchange="modificaOperazione(${i}, '${e.id}', this.value)"><option value="">– prodotto –</option>${opzioni}</select>`);
+    altro.push(`<select class="largo${vuoto('prodotto')}" data-cosa="prodotto" onchange="modificaOperazione(${i}, '${e.id}', this.value)" aria-label="prodotto"><option value="">– prodotto –</option>${DB[e.coll].map(p =>
+      `<option value="${perValore(p[e.id])}" ${o[e.id] == p[e.id] ? 'selected' : ''}>${perValore(p[e.nome])}</option>`).join('')}</select>`);
   }
-  if (isSi(tipo.ChiedeCosa)) {
-    campi.push(`<input type="text" placeholder="Cosa" value="${perValore(op.Descrizione)}" oninput="modificaOperazione(${i}, 'Descrizione', this.value)">`);
+  if (aMano || (tipo && isSi(tipo.ChiedeCosa))) {
+    const campo = aMano ? 'Tipo_operazione' : 'Descrizione';
+    altro.push(`<input type="text" class="largo${vuoto('descrizione')}" data-cosa="descrizione" placeholder="Cosa" value="${perValore(o[campo])}" oninput="modificaOperazione(${i}, '${campo}', this.value)" aria-label="cosa">`);
   }
-  if (e || tipo.dettaglio === 'quantita') {
-    // Il verde pesato in un conferimento non si ritocca qui: il registro dice
-    // quel numero, e per cambiarlo si annulla il conferimento.
-    const daConferimento = tipo.VoceID === VOCE_VERDE && !!op.Conferimento;
-    campi.push(`<input type="number" step="any" min="0" placeholder="0" value="${perValore(op.Quantita)}"${daConferimento ? ' readonly title="Pesato in discarica: per cambiarlo annulla il conferimento"' : ''} oninput="modificaOperazione(${i}, 'Quantita', this.value)">`);
-    campi.push(`<span class="unita">${perValore(tipo.Unita)}</span>`);
-    if (tipo.VoceID === VOCE_VERDE) campi.push(spuntaPesato(op, `modificaOperazione(${i}, 'Pesato', this.checked ? 'Sì' : '')`));
+  if (aMano) {
+    altro.push(`<select class="unita" onchange="modificaOperazione(${i}, 'Unita', this.value)" aria-label="unità">
+      ${UNITA_RILIEVO.map(u => `<option value="${perValore(u)}"${u === o.Unita ? ' selected' : ''}>${perValore(u)}</option>`).join('')}</select>`);
   }
-  // Con più d'una, ognuna si toglie da sé; l'ultima si toglie togliendo la spunta.
-  if (campi.length && opDelTipo(tipo.TipoID, settoreDiOperazione(op)).length > 1) {
-    campi.push(`<button type="button" class="via" onclick="togliOperazione(${i})" title="Togli questa">✕</button>`);
+  if (verde) altro.push(spuntaPesato(o, `modificaOperazione(${i}, 'Pesato', this.checked ? 'Sì' : '')`));
+  // Due concimi diversi sullo stesso prato, dodici lauri e tre aceri.
+  if (altro.length && tipo) {
+    altro.push(`<button type="button" class="un-altro" onclick="aggiungiUguale('${perOnclick(tipo.TipoID)}', '${perOnclick(settoreDiOperazione(o))}', true)"
+      aria-label="Aggiungi un'altra ${perValore(tipo.Nome)}">+ altro</button>`);
   }
-  return campi.length ? `<div class="op-dett">${campi.join('')}</div>` : '';
+  // Il verde pesato in un conferimento non si ritocca qui: il registro dice quel
+  // numero, e per cambiarlo si annulla il conferimento.
+  const fermo = verde && o.Conferimento ? ' readonly title="Pesato in discarica: per cambiarlo annulla il conferimento"' : '';
+  const quanti = o.Pezzo || aMano || pianta || e || tipo?.dettaglio === 'quantita'
+    ? `<input type="text" inputmode="decimal" class="quanti${vuoto('quantità') || vuoto('peso')}" data-cosa="quantità" placeholder="quanti?" value="${perValore(formattaQuantita(o.Quantita))}"${fermo} oninput="modificaOperazione(${i}, 'Quantita', this.value.replace(',', '.'))" aria-label="quanti">` +
+      (aMano ? '' : `<span class="unita">${perValore(pianta ? 'n' : tipo ? tipo.Unita : o.Unita)}</span>`)
+    : '';
+  return `<div class="lavoro${mancano.length ? ' manca' : ''}${o.Pezzo ? ' riga-pezzo' : ''}" data-op="${perValore(o.OperazioneID)}">
+      <div class="lavoro-testa">${disegno(disegnoSettore(settoreDelLavoro(o)), 28)}
+        <span class="lavoro-nome">${perValore(aMano ? 'Riga a mano' : o.Tipo_operazione || tipo?.Nome)}<small>${perValore(sottoIlLavoro(o))}</small></span>
+        ${quanti}
+        <button type="button" class="togli" onclick="togliOperazione(${i})" aria-label="Togli" title="Togli">✕</button>
+      </div>
+      ${altro.length ? `<div class="lavoro-altro">${altro.join('')}</div>` : ''}
+    </div>`;
+}
+
+const rigaDelLavoro = o => o && [...document.querySelectorAll('#lavori-fatti .lavoro')].find(r => r.dataset.op === String(o.OperazioneID));
+
+// Mentre si scrive non si ridisegna la riga, o il campo sparirebbe da sotto le dita:
+// si tolgono e si mettono i segni di quello che manca.
+function segnaLavoro(o) {
+  const riga = rigaDelLavoro(o);
+  if (riga) {
+    const mancano = cosaMancaOperazione(o).map(m => m === 'peso' ? 'quantità' : m);
+    riga.classList.toggle('manca', mancano.length > 0);
+    riga.querySelectorAll('[data-cosa]').forEach(c => c.classList.toggle('vuoto', mancano.includes(c.dataset.cosa)));
+    riga.querySelector('.lavoro-nome small').textContent = sottoIlLavoro(o);
+  }
+  aggiornaBarraVisita();
+}
+
+function aggiornaBarraVisita() {
+  const el = document.getElementById('visita-conta');
+  if (!el) return;
+  const n = pendingOperazioni.length;
+  const mancano = pendingOperazioni.filter(o => cosaMancaOperazione(o).length).length;
+  el.innerHTML = (n ? n + (n === 1 ? ' lavoro' : ' lavori') : 'Nessun lavoro') + (mancano ? `<small>${mancano} da completare</small>` : '');
+}
+
+function vaiAlLavoro(o) {
+  const riga = rigaDelLavoro(o);
+  if (!riga) return;
+  riga.scrollIntoView({ block: 'center' });
+  riga.classList.add('mostra');
+  setTimeout(() => riga.classList.remove('mostra'), 1500);
+  riga.querySelector('.vuoto')?.focus({ preventScroll: true });
+}
+
+// Toccando «1 da completare» si va al primo; se non manca niente, si torna all'elenco.
+function vaiAlMancante() {
+  const o = pendingOperazioni.find(x => cosaMancaOperazione(x).length);
+  if (o) vaiAlLavoro(o);
+  else document.getElementById('lavori-fatti').scrollIntoView({ block: 'center' });
+}
+
+// Quello che si fa da quel cliente, contato per visite: dodici piante in un giorno
+// sono una volta sola. Senza una storia lì valgono i più usati in generale, e il
+// titolo lo dice. Quelli già segnati restano al loro posto con la spunta: se
+// sparissero, il successivo prenderebbe il loro e un doppio tocco ne segnerebbe due.
+const QUANTI_SOLITI = 4;
+function lavoriSoliti(clienteID) {
+  const conta = visite => {
+    const usi = new Map();
+    DB.operazioni.forEach(o => {
+      if (!o.TipoID || o.VisitaID == editVisitaID || (visite && !visite.has(o.VisitaID))) return;
+      const chiave = o.TipoID + '|' + (o.Settore || '');
+      if (!usi.has(chiave)) usi.set(chiave, { TipoID: o.TipoID, Settore: o.Settore, visite: new Set() });
+      usi.get(chiave).visite.add(o.VisitaID);
+    });
+    const righe = new Map();
+    usi.forEach(u => {
+      const tipo = tipoDi(u.TipoID);
+      if (!tipo || eInsieme(tipo)) return;
+      const settore = settoreDiOperazione(u);
+      const chiave = u.TipoID + '|' + settore;
+      const r = righe.get(chiave) || { tipo, settore, visite: new Set() };
+      u.visite.forEach(v => r.visite.add(v));
+      righe.set(chiave, r);
+    });
+    return [...righe.values()].sort((a, b) => b.visite.size - a.visite.size ||
+      (Number(a.tipo.Ordine) || 99) - (Number(b.tipo.Ordine) || 99)).slice(0, QUANTI_SOLITI);
+  };
+  const sue = clienteID ? conta(new Set(DB.visite.filter(v => v.ClienteID == clienteID).map(v => v.VisitaID))) : [];
+  return sue.length ? { titolo: 'Di solito qui', righe: sue } : { titolo: 'I più usati', righe: conta(null) };
+}
+
+// Una lavorazione da aggiungere, dentro il settore o nella ricerca. `nota` dice dove
+// sta quando la si trova con la ricerca.
+function rigaOperazione(tipo, settoreID, nota) {
+  const quante = opDelTipo(tipo.TipoID, settoreID).length;
+  const dove = `'${perOnclick(tipo.TipoID)}', '${perOnclick(settoreID)}'`;
+  // Il + solo dove c'è qualcosa da distinguere: due tagli prato nella stessa visita
+  // sarebbero la stessa cosa detta due volte.
+  return `<div class="lav-scelta${quante ? ' on' : ''}">
+      <button type="button" class="lav-tocca" onclick="toccaLavorazione(${dove})">
+        <span>${perValore(tipo.Nome)}${nota ? `<small>${perValore(nota)}</small>` : ''}</span>
+        <span class="lav-segno">${quante ? '✓ ' + (quante > 1 ? quante : 'segnato') : '＋'}</span></button>
+      ${quante && haDettaglio(tipo) ? `<button type="button" class="un-altro" onclick="aggiungiUguale(${dove})"
+        aria-label="Aggiungi un'altra ${perValore(tipo.Nome)}">+ altro</button>` : ''}
+    </div>`;
+}
+
+// Un secondo tocco toglie il segno, ma non quello che ci si è già scritto: in quel
+// caso porta alla riga, e per toglierla c'è la sua ✕.
+function toccaLavorazione(tipoID, settoreID) {
+  const scritto = opDelTipo(tipoID, settoreID).find(o =>
+    [o.Quantita, o.Descrizione, o.Prezzo, o.ConcimeID, o.SementeID, o.FitofarmacaID, o.Pesato].some(v => String(v || '').trim()));
+  if (!scritto) return spuntaOperazione(tipoID, settoreID);
+  vaiAlLavoro(scritto);
+  showToast('È già fra i lavori fatti: si toglie con la ✕');
 }
 
 // ── I SETTORI DELLA VISITA ──
 // Le lavorazioni raccolte per settore, come si dicono: «sul prato…», «nelle
-// aiuole…». Un settore aperto alla volta: con due aperti la stessa lavorazione —
-// il diserbo totale sta nel prato e nelle aiuole — avrebbe due caselle per la
-// stessa quantità, e scrivendo in una l'altra resterebbe indietro. Chiusi, i
-// settori dicono quante e quali lavorazioni sono spuntate lì dentro: nascondere
-// una cosa segnata è il modo migliore per fartela dimenticare.
+// aiuole…». Un settore aperto alla volta, e ogni tessera dice quanti lavori ne
+// arrivano: quali sono si legge sopra, fra i lavori fatti.
 function tipiDelSettore(s) {
   const ids = String((s && s.Tipi) || '').split(',').map(x => x.trim()).filter(Boolean);
   return ids.map(tipoDi).filter(t => t && !eInsieme(t));
@@ -2618,17 +2804,43 @@ function settoriVisita() {
   return settori;
 }
 
-function righeLibereDelSettore(settoreID) {
-  return pendingOperazioni.filter(o => !o.TipoID && o.Settore === settoreID);
-}
-
 // Per la ricerca: «diser», «diserbò» e «DISERBO» sono la stessa parola.
 const perCercare = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 function apriSettore(id) {
   settoreAperto = settoreAperto === id ? '' : id;
+  chiudiCerca();
   renderOperazioni();
+  if (settoreAperto) mostraAperto();
   if (settoreAperto && document.getElementById('scelta-pezzi') && Date.now() - pezziScaricatiA > 300000) scaricaPezzi();
+}
+
+function chiudiCerca() {
+  cercaAperta = false;
+  ricercaOperazioni = '';
+  const campo = document.getElementById('f-op-cerca');
+  campo.value = '';
+  campo.style.display = 'none';
+}
+
+function apriCerca() {
+  if (cercaAperta) { chiudiCerca(); renderOperazioni(); return; }
+  cercaAperta = true;
+  settoreAperto = '';
+  renderOperazioni();
+  const campo = document.getElementById('f-op-cerca');
+  campo.style.display = 'block';
+  mostraAperto();
+  campo.focus({ preventScroll: true });
+}
+
+// Quello che si apre sta sotto le tessere, e con le tessere in fondo allo schermo non
+// si vedrebbe: sembrerebbe un tocco andato a vuoto.
+function mostraAperto() {
+  const barra = document.querySelector('.barra-visita').getBoundingClientRect();
+  if (cercaAperta || document.getElementById('operazioni-check').getBoundingClientRect().bottom > barra.top) {
+    document.getElementById('settori-griglia').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
 }
 
 // Si ridisegna l'elenco, non la casella di ricerca: la casella sta fuori, e
@@ -2638,54 +2850,34 @@ function cercaOperazioni(testo) {
   renderOperazioni();
 }
 
-function bloccoSettore(s, ordine) {
+// «Piantumazione» in una tessera da un quarto di schermo andava a capo a metà.
+const nomeTessera = nome => String(nome || '').split(' ').map(p => p.length > 12 ? p.slice(0, 9) + '.' : p).join(' ');
+
+function tesseraSettore(s) {
+  const quanti = pendingOperazioni.filter(o => (o.TipoID ? settoreDiOperazione(o) : o.Settore) === s.SettoreID).length;
+  return `<button type="button" data-settore="${perValore(s.SettoreID)}" aria-pressed="${settoreAperto === s.SettoreID}"
+      aria-label="${perValore(s.Nome)}${quanti ? ', ' + quanti + ' segnati' : ''}" onclick="apriSettore('${perOnclick(s.SettoreID)}')">
+      ${disegno(disegnoSettore(s), 30)}<span>${perValore(nomeTessera(s.Nome))}</span>
+      ${quanti ? `<span class="settore-conta">${quanti}</span>` : ''}</button>`;
+}
+
+function corpoSettore(s, ordine) {
   const ids = new Set(tipiDelSettore(s).map(t => t.TipoID));
   // Dentro il settore l'ordine è quello di sempre: prima quello che fai da quel cliente.
   const tipi = ordine.filter(t => ids.has(t.TipoID));
-  const spuntati = tipi.filter(t => opDelTipo(t.TipoID, s.SettoreID).length);
-  const libere = isSi(s.Libero) ? righeLibereDelSettore(s.SettoreID) : [];
-  const nomi = spuntati.map(t => t.Nome).concat(libere.map(o => o.Tipo_operazione).filter(Boolean));
-  const quante = spuntati.length + libere.length;
-  const aperto = settoreAperto === s.SettoreID;
-  const testa = `<div class="settore-testa${aperto ? ' aperto' : ''}" onclick="apriSettore('${perOnclick(s.SettoreID)}')">
-      <span class="settore-freccia">${aperto ? '▾' : '▸'}</span>
-      <span style="flex:1">${perValore(s.Nome)}</span>
-      ${quante ? `<span class="settore-conta">${quante}</span>` : ''}
-    </div>`;
-  if (!aperto) {
-    return testa + (nomi.length ? `<div class="settore-spuntate">✓ ${perValore(nomi.join(', '))}</div>` : '');
-  }
-  return testa + `<div class="settore-corpo">
+  return `<div class="settore-corpo">
       ${tipi.map(t => rigaOperazione(t, s.SettoreID)).join('')}
       ${isSi(s.Libero) ? righeLibereSettore(s) : ''}
       ${!tipi.length && !isSi(s.Libero) ? '<div class="dati-nota">Vuoto: le lavorazioni si aggiungono da Archivi › Settori.</div>' : ''}
     </div>`;
 }
 
-// Le righe a mano dei settori dove le voci cambiano ogni volta — l'irrigazione:
-// un'elettrovalvola, sei irrigatori, quaranta metri di tubo. Cosa, quanti, unità,
-// e partono nel conto come voci da prezzare in ufficio.
+// Un settore dove le voci cambiano ogni volta — l'irrigazione: un'elettrovalvola, sei
+// irrigatori, quaranta metri di tubo. Si sceglie dal catalogo o si scrive a mano; la
+// quantità si mette fra i lavori fatti, con le altre.
 function righeLibereSettore(s) {
-  const righe = righeLibereDelSettore(s.SettoreID).map(o => {
-    const i = pendingOperazioni.indexOf(o);
-    // Un pezzo del catalogo ha già nome e unità: resta da scrivere quanti.
-    if (o.Pezzo) return `<div class="op-dett riga-settore riga-pezzo" data-op="${perValore(o.OperazioneID)}">
-      <span class="pezzo-nome">${perValore(o.Tipo_operazione)}</span>
-      <input type="text" inputmode="decimal" placeholder="0" value="${perValore(formattaQuantita(o.Quantita))}" oninput="modificaOperazione(${i}, 'Quantita', this.value.replace(',', '.'))" aria-label="quanti">
-      <span class="unita">${perValore(o.Unita)}</span>
-      <button type="button" class="via" onclick="togliOperazione(${i})" title="Togli">✕</button>
-    </div>`;
-    return `<div class="op-dett riga-settore">
-      <input type="text" placeholder="Cosa" value="${perValore(o.Tipo_operazione)}" oninput="modificaOperazione(${i}, 'Tipo_operazione', this.value)" aria-label="cosa">
-      <input type="text" inputmode="decimal" placeholder="0" value="${perValore(o.Quantita)}" oninput="modificaOperazione(${i}, 'Quantita', this.value)" aria-label="quanti">
-      <select onchange="modificaOperazione(${i}, 'Unita', this.value)" aria-label="unità">
-        ${UNITA_RILIEVO.map(u => `<option value="${perValore(u)}"${u === o.Unita ? ' selected' : ''}>${perValore(u)}</option>`).join('')}
-      </select>
-      <button type="button" class="via" onclick="togliOperazione(${i})" title="Togli">✕</button>
-    </div>`;
-  }).join('');
-  return righe + (haPezzi(s) ? `<div id="scelta-pezzi">${sceltaPezzi()}</div>` : '') +
-    `<div class="op-dett"><button type="button" class="btn btn-secondary btn-sm" onclick="aggiungiRigaSettore('${perOnclick(s.SettoreID)}')">+ Una riga</button></div>`;
+  return (haPezzi(s) ? `<div id="scelta-pezzi">${sceltaPezzi()}</div>` : '') +
+    `<button type="button" class="btn btn-secondary btn-sm" style="margin:6px 0" onclick="aggiungiRigaSettore('${perOnclick(s.SettoreID)}')">+ Una riga a mano</button>`;
 }
 
 // ── I PEZZI DELL'IRRIGAZIONE ──
@@ -2804,15 +2996,12 @@ function scegliPezzo(chiave) {
       Quantita: '', Unita: p.unita };
     pendingOperazioni.push(op);
   }
-  // Scelto dalla ricerca in cima: si passa al settore, dove c'è il campo da riempire.
-  if (ricercaOperazioni) {
-    ricercaOperazioni = '';
-    document.getElementById('f-op-cerca').value = '';
-  }
+  // Scelto dalla ricerca: si passa al settore, dove ci sono gli altri pezzi.
+  chiudiCerca();
   settoreAperto = s.SettoreID;
-  renderOperazioni();
+  renderOperazioni({ fermo: true });
   aggiornaConto();
-  document.querySelector(`#operazioni-check .riga-pezzo[data-op="${op.OperazioneID}"] input`)?.focus();
+  rigaDelLavoro(op)?.querySelector('.quanti').focus();
 }
 
 async function scaricaPezzi() {
@@ -2847,45 +3036,53 @@ function aggiungiRigaSettore(settoreID) {
     Tipo_operazione: '', Descrizione: '',
     Flag_prato: '', Flag_siepe: '', ConcimeID: '', SementeID: '', FitofarmacaID: '',
     Quantita: '', Unita: 'n' });
-  renderOperazioni();
-  const campi = document.querySelectorAll('#operazioni-check .riga-settore input[aria-label="cosa"]');
-  if (campi.length) campi[campi.length - 1].focus();
+  renderOperazioni({ fermo: true });
+  rigaDelLavoro(pendingOperazioni[pendingOperazioni.length - 1])?.querySelector('[data-cosa=descrizione]').focus();
   aggiornaConto();
 }
 
-function renderOperazioni() {
+// `fermo`: aggiungendo un lavoro l'elenco in cima si allunga, e le tessere
+// scenderebbero da sotto il dito — il tocco dopo finirebbe su un altro lavoro.
+function renderOperazioni({ fermo = false } = {}) {
   const el = document.getElementById('operazioni-check');
   if (!el) return;
+  const griglia = document.getElementById('settori-griglia');
+  const prima = griglia.getBoundingClientRect().top;
+  const cliente = document.getElementById('f-visita-cliente').value;
+  document.getElementById('lavori-fatti').innerHTML = pendingOperazioni.map(rigaLavoro).join('') ||
+    '<div class="lavori-vuoto">Ancora niente: tocca qui sotto quello che hai fatto.</div>';
+  const settori = settoriVisita();
+  const soliti = lavoriSoliti(cliente);
+  document.getElementById('lavori-soliti').innerHTML = soliti.righe.length
+    ? `<div class="sotto-titolo">${soliti.titolo}</div><div class="soliti">${soliti.righe.map(r => `<button type="button"
+        onclick="toccaLavorazione('${perOnclick(r.tipo.TipoID)}', '${perOnclick(r.settore)}')">
+        ${disegno(disegnoSettore(settori.find(s => s.SettoreID === r.settore)), 21)}${perValore(r.tipo.Nome)}${opDelTipo(r.tipo.TipoID, r.settore).length ? ' ✓' : ''}</button>`).join('')}</div>`
+    : '';
+  griglia.innerHTML = settori.map(tesseraSettore).join('') +
+    `<button type="button" id="tessera-cerca" aria-pressed="${cercaAperta}" onclick="apriCerca()">${disegno('cerca', 30)}<span>Cerca</span></button>`;
   // Nella visita non ci sono insiemi: li hanno sostituiti i settori, che si aprono
-  // invece di spuntare tutto in un colpo. Restano per i rilievi.
-  const ordine = tipiOrdinati(document.getElementById('f-visita-cliente').value).filter(t => !eInsieme(t));
+  // invece di spuntare tutto in un colpo.
+  const ordine = tipiOrdinati(cliente).filter(t => !eInsieme(t));
   const q = perCercare(ricercaOperazioni);
   if (q) {
     // La ricerca guarda in tutti i settori insieme: una riga per lavorazione e
     // settore, col settore accanto, perché le aiuole e la siepe sono due posti
     // diversi anche quando ci si mette la stessa pianta.
-    const settori = settoriVisita();
     const trovati = ordine.filter(t => perCercare(t.Nome).includes(q)).flatMap(t =>
       settori.filter(s => tipiDelSettore(s).some(x => x.TipoID === t.TipoID)).map(s => ({ t, s })));
     // E fra i pezzi dell'irrigazione: chi cerca «giunto» lo cerca qui.
     const conPezzi = settori.find(haPezzi);
     const pezzi = conPezzi ? (DB.pezzi?.pezzi || []).filter(p => perCercare(p.nome).includes(q)).slice(0, 12) : [];
-    el.innerHTML = trovati.length || pezzi.length
+    el.innerHTML = `<div class="settore-corpo">${trovati.length || pezzi.length
       ? trovati.map(({ t, s }) => rigaOperazione(t, s.SettoreID, s.Nome)).join('') +
         pezzi.map(p => rigaPezzo(p, conPezzi.Nome)).join('')
-      : `<div class="dati-nota">Nessuna lavorazione con «${perValore(ricercaOperazioni.trim())}». Se capita una volta sola, scrivila qui sotto.</div>`;
+      : `<div class="dati-nota">Nessuna lavorazione con «${perValore(ricercaOperazioni.trim())}». Se capita una volta sola, scrivila qui sotto.</div>`}</div>`;
   } else {
-    el.innerHTML = settoriVisita().map(s => bloccoSettore(s, ordine)).join('');
+    const aperto = settori.find(s => s.SettoreID === settoreAperto);
+    el.innerHTML = aperto ? corpoSettore(aperto, ordine) : '';
   }
-  renderOperazioniLibere();
-}
-
-// Aprendo una visita già fatta si apre il settore della prima cosa spuntata: è
-// lì che probabilmente si torna a correggere.
-function settoreDaAprire() {
-  const s = settoriVisita().find(x => tipiDelSettore(x).some(t => opDelTipo(t.TipoID, x.SettoreID).length) ||
-    (isSi(x.Libero) && righeLibereDelSettore(x.SettoreID).length));
-  return s ? s.SettoreID : '';
+  aggiornaBarraVisita();
+  if (fermo) griglia.closest('.drawer').scrollTop += griglia.getBoundingClientRect().top - prima;
 }
 
 function nuovaOperazione(tipo) {
@@ -2928,19 +3125,25 @@ function spuntaOperazione(tipoID, settoreID) {
   } else {
     pendingOperazioni.push({ ...nuovaOperazione(tipo), Settore: id, SettoreNome: s ? s.Nome : '' });
   }
-  renderOperazioni();
+  renderOperazioni({ fermo: true });
   aggiornaConto();
 }
 
 // Un'altra operazione dello stesso tipo nello stesso settore, vuota: è un altro
 // prodotto o un'altra pianta, e copiare i campi di quella sopra vorrebbe dire
 // doverli cancellare. Ognuna ha il suo id, e quindi la sua riga nel conto.
-function aggiungiUguale(tipoID, settoreID) {
+// `dallaRiga`: toccato fra i lavori fatti è quella riga a restare ferma, e la nuova
+// compare sotto. Dal settore restano ferme le tessere.
+function aggiungiUguale(tipoID, settoreID, dallaRiga) {
   const tipo = tipoDi(tipoID);
   if (!tipo) return;
   const s = settorePerSpuntare(tipoID, settoreID);
-  pendingOperazioni.push({ ...nuovaOperazione(tipo), Settore: s ? s.SettoreID : '', SettoreNome: s ? s.Nome : '' });
-  renderOperazioni();
+  const nuova = { ...nuovaOperazione(tipo), Settore: s ? s.SettoreID : '', SettoreNome: s ? s.Nome : '' };
+  // Accanto alle sue sorelle, non in fondo: è lì che si sta scrivendo.
+  const sorelle = opDelTipo(tipoID, s ? s.SettoreID : '');
+  const dopo = sorelle.length ? pendingOperazioni.indexOf(sorelle[sorelle.length - 1]) + 1 : pendingOperazioni.length;
+  pendingOperazioni.splice(dopo, 0, nuova);
+  renderOperazioni({ fermo: !dallaRiga });
   aggiornaConto();
 }
 
@@ -2951,22 +3154,10 @@ const aggiungiPianta = settoreID => aggiungiUguale('piantumazione', settoreID);
 function modificaOperazione(i, campo, valore) {
   if (!pendingOperazioni[i]) return;
   pendingOperazioni[i][campo] = valore;
+  segnaLavoro(pendingOperazioni[i]);
   // Non ridisegno l'elenco delle operazioni: il valore è già nel campo in cui
   // si sta scrivendo. Il conto sì, che sta altrove e nessuno ci ha le dita.
   aggiornaConto();
-}
-
-function renderOperazioniLibere() {
-  const el = document.getElementById('operazioni-libere');
-  if (!el) return;
-  el.innerHTML = pendingOperazioni.filter(o => !o.TipoID && !o.Settore).map(o => {
-    const i = pendingOperazioni.indexOf(o);
-    return `<div class="op-libera">
-      <span class="op-box" style="background:var(--inchiostro-tenue);border-color:var(--inchiostro-tenue)">✓</span>
-      <span style="flex:1">${perValore(o.Tipo_operazione)}</span>
-      <button type="button" class="via" onclick="togliOperazione(${i})" title="Togli">✕</button>
-    </div>`;
-  }).join('');
 }
 
 function togliOperazione(i) {
@@ -3001,11 +3192,11 @@ function openNuovaVisita() {
   editVisitaID = null;
   settoreAperto = '';
   categoriaPezzi = sottoPezzi = ricercaPezzi = '';
-  ricercaOperazioni = '';
+  chiudiCerca();
   oreEreditate = '';
   document.getElementById('drawer-visita-titolo').textContent = 'Nuova Visita';
   bloccaSalvataggio(false);
-  ['f-visita-note', 'f-conto-libera', 'f-op-cerca']
+  ['f-visita-note', 'f-conto-libera']
     .forEach(id => { document.getElementById(id).value = ''; });
   document.getElementById('f-visita-data').value = new Date().toISOString().split('T')[0];
   dataVisitaPrima = document.getElementById('f-visita-data').value;
@@ -3026,10 +3217,9 @@ function openModificaVisita(vid) {
   if (!v) { showToast('⚠️ Visita non trovata'); return; }
   editVisitaID = v.VisitaID;
   pendingOperazioni = DB.operazioni.filter(o => o.VisitaID == vid).map(o => ({ ...o }));
-  ricercaOperazioni = '';
-  document.getElementById('f-op-cerca').value = '';
+  chiudiCerca();
   categoriaPezzi = sottoPezzi = ricercaPezzi = '';
-  settoreAperto = settoreDaAprire();
+  settoreAperto = '';   // quello che è stato fatto è già tutto in cima
   pendingFasce = (v.Fasce || []).map(f => ({ ...f, proposta: false }));
   oreEreditate = pendingFasce.length ? '' : (v.Ore_Visita || '');
   document.getElementById('f-visita-data').value = v.Data ? new Date(v.Data).toISOString().split('T')[0] : '';
@@ -3117,6 +3307,7 @@ function clearVisitaCliente() {
   document.getElementById('visita-cliente-suggestions').style.display = 'none';
   const prom = document.getElementById('op-promemoria');
   if (prom) prom.style.display = 'none';
+  renderOperazioni();   // «Di solito qui» era di quel cliente
 }
 
 // Doppio tocco sul bottone = visita doppia. Ora il salvataggio è istantaneo,
@@ -3181,6 +3372,7 @@ async function saveVisita({ invia = false } = {}) {
   // accorgerebbe: messo in opera, e mai fatturato.
   const senzaQuanti = pendingOperazioni.find(o => o.Pezzo && !(parseFloat(String(o.Quantita || '').replace(',', '.')) > 0));
   if (senzaQuanti) {
+    vaiAlLavoro(senzaQuanti);
     showToast('⚠️ Scrivi quanti: ' + senzaQuanti.Tipo_operazione);
     return;
   }
@@ -5126,6 +5318,8 @@ const ARCHIVI = {
       { k:'Nome', label:'Nome', obbligatorio:true },
       { k:'Tipi', label:'Le lavorazioni che ci stanno dentro', tipo:'scelte', opzioni: () =>
         DB.tipiOperazione.filter(t => !eInsieme(t)).map(t => ({ v: t.TipoID, label: t.Nome })) },
+      { k:'Disegno', label:'Disegno e colore nella visita', tipo:'select', valore: s => disegnoSettore(s), opzioni: () =>
+        Object.keys(DISEGNI).filter(k => k !== 'cerca').map(k => ({ v: k, label: DISEGNI[k].nome })) },
       { k:'Libero', label:'Anche righe scritte a mano: cosa, quanti, unità', tipo:'flag' },
       // Mostra l'unità che vale davvero, anche per un settore nato prima del campo:
       // salvarlo con la casella vuota lo farebbe diventare «solo ore».
