@@ -563,18 +563,13 @@ sul conto che il cliente ha in mano, e va rimandato.
 
 ## Le operazioni in tabella
 
-In ufficio, **🧰 Operazioni** (`disegnaOperazioni()`): per settore, cosa chiede ogni operazione
-sul telefono e cosa ne arriva nel conto, sulla stessa riga; sotto, voci, prodotti e fasce del
-prato. Le due metà si decidono in due posti — le operazioni in Archivi sul telefono, i prezzi in
-Listino — e da nessuna parte si vedevano insieme. **Si guarda e non si modifica**: ogni archivio
-resta del suo autore. In ocra quello che non torna (`daGuardareOperazione()`): unità diverse, una
-voce che non è in listino, una quantità chiesta senza voce, una voce senza quantità, due
-operazioni che nel conto hanno lo stesso nome.
+Cosa chiede ogni operazione in giardino e cosa ne arriva nel conto, sulla stessa riga. Per un
+giorno è stata una pagina dell'ufficio («🧰 Operazioni»), ed era il posto sbagliato: le operazioni
+si cambiano sul telefono, ed è lì che la tabella serve. **Va in Impostazioni sul telefono**, al
+posto degli elenchi di operazioni e settori, dopo che chi la usa ha provato il disegno.
 
-Legge `settori-dal-telefono.json`, dove sono arrivati `dettaglio`, `chiesta` e `chiedeCosa` su
-ogni operazione, e `voci`, `prodotti`, `fasce`, senza alzare la versione. Stanno anche in
-`improntaSettori()`, così il telefono rimanda il file da solo quando cambiano. Un file di prima
-non li ha: la pagina mette «?» e lo dice, perché «non chiede niente» sarebbe un'altra cosa.
+Il telefono manda ancora in `settori-dal-telefono.json` `dettaglio`, `chiesta` e `chiedeCosa` di
+ogni operazione, e `voci`, `prodotti`, `fasce`: li leggeva quella pagina, adesso nessuno.
 
 ## Due app, un documento
 

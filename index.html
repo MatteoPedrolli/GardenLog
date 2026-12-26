@@ -5731,7 +5731,7 @@ function settoriPerUfficio() {
     // dell'ufficio. Arrivate dopo, senza alzare la versione del file: un file di
     // prima non le ha, e l'ufficio le prende dai settori.
     // `unita` è quella della voce, e serve al rilievo; `chiesta` è quella che si legge
-    // in giardino. Quando sono diverse, l'ufficio lo dice nella pagina Operazioni.
+    // in giardino. Quando sono diverse, l'ufficio lo dice sulla riga del conto.
     operazioni: operazioniPerRilievo().map(t => {
       const tipo = tipoDi(t.TipoID);
       return { tipoID: t.TipoID, nome: t.Nome, voceID: t.VoceID, voce: t.Voce, unita: t.Unita,

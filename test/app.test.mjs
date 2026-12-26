@@ -8637,12 +8637,10 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     setTel.opzione && setTel.irrigazione && setTel.dice, JSON.stringify(setTel));
   ok('un file dei settori rovinato si vede, e restano quelli di partenza', setTel.rotto && setTel.restano);
 
-  // ── LE OPERAZIONI, IN TABELLA ──
-  // Cosa si segna in giardino e cosa arriva nel conto, nella stessa riga; e nel conto
-  // l'unità è quella contata, col nome del lavoro accanto.
-  const operazioniTab = await pagU.evaluate(async doc => {
-    doc = JSON.parse(JSON.stringify(doc));
-    const prima = { tel: SETTORI_TELEFONO, voci: LISTINO.voci, prodotti: LISTINO.prodotti };
+  // ── L'UNITÀ NEL CONTO ──
+  // Nel conto l'unità è quella contata in giardino, col nome del lavoro accanto.
+  const contoUnita = await pagU.evaluate(() => {
+    const prima = { voci: LISTINO.voci, prodotti: LISTINO.prodotti };
     LISTINO.prodotti = [];
     LISTINO.voci = [
       { voceID: 'piante', voce: 'Piante', unita: 'n', prezzo: 4, aCorpo: false },
@@ -8651,29 +8649,7 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
       { voceID: 'trattamento', voce: 'Trattamento fitosanitario', unita: '', prezzo: 80, aCorpo: true },
       { voceID: 'concime', voce: 'Concime', unita: 'kg', prezzo: 2, aCorpo: false },
     ];
-    doc.operazioni.push(
-      { tipoID: 'cassette-fiorite', nome: 'Cassette <b>fiorite</b>', voceID: 'piante', voce: 'Piante', unita: 'n', dettaglio: 'quantita', chiesta: 'cassette', chiedeCosa: false },
-      { tipoID: 'muta', nome: 'Muta', voceID: 'bordura', voce: 'Bordura', unita: 'm', dettaglio: 'niente', chiesta: '', chiedeCosa: false },
-      { tipoID: 'orfana', nome: 'Orfana', voceID: '', voce: '', unita: '', dettaglio: 'quantita', chiesta: 'kg', chiedeCosa: false });
-    SETTORI_TELEFONO = leggiSettoriTelefono(JSON.stringify(doc));
-    vaiA('operazioni');
-    const riga = id => { const x = document.querySelector('#pagina-operazioni tr[data-tipo="' + id + '"]'); return x ? x.textContent : ''; };
-    const r = { voce: document.getElementById('v-operazioni').classList.contains('attiva'),
-      piante: riga('piantumazione'), taglio: riga('taglio-prato'), bordura: riga('bordura'), concime: riga('concimazione'),
-      terriccio: riga('apporto-terriccio'), tratt: riga('trattamento-fitosanitario'),
-      cassette: riga('cassette-fiorite'), muta: riga('muta'), orfana: riga('orfana'),
-      grassetto: !!document.querySelector('#pagina-operazioni strong b'),
-      altre: [...document.querySelectorAll('#pagina-operazioni td.settore')].some(x => x.textContent === 'Altre'),
-      sezioni: ['op-voci', 'op-prodotti', 'op-fasce'].every(id => document.querySelectorAll('#' + id + ' tbody tr').length > 0),
-      daGuardare: document.getElementById('op-da-guardare').textContent };
-    // Un file di prima non dice cosa chiede, e la pagina non inventa «niente».
-    const vecchio = { tipo: 'settori', versione: 1, esportato: doc.esportato, settori: doc.settori,
-      operazioni: doc.operazioni.map(({ tipoID, nome, voceID, voce, unita }) => ({ tipoID, nome, voceID, voce, unita })) };
-    SETTORI_TELEFONO = leggiSettoriTelefono(JSON.stringify(vecchio));
-    disegna();
-    r.vecchio = riga('concimazione').includes('?') && !document.getElementById('op-voci') && !document.querySelector('#pagina-operazioni .da-guardare') &&
-      document.getElementById('pagina-operazioni').textContent.includes('non ha ancora detto');
-
+    const r = {};
     const rap = { righe: [
       { chiave: 'a', voceID: 'piante', voce: 'Piante', quantita: 5, unita: 'cassette' },
       { chiave: 'b', voceID: 'piante', voce: 'Piante – Lauro', quantita: 2, unita: 'pz', prezzo: 7 },
@@ -8689,24 +8665,13 @@ T25;Raccordo a T 25;n;irrigatore-1 Hunter PS;1;1`, 'applica');
     r.conto = righe.map(x => [x.voce, x.quantita, x.unita, x.prezzo, x.unitaListino || '', x.lavoro || ''].join(':')).join('|');
     r.sotto = sottoLaVoce(righe[0]);
     r.deciso = sottoLaVoce({ ...righe[0], manuale: true });
-    SETTORI_TELEFONO = prima.tel; LISTINO.voci = prima.voci; LISTINO.prodotti = prima.prodotti;
-    vaiA('preventivi');
+    LISTINO.voci = prima.voci; LISTINO.prodotti = prima.prodotti;
     return r;
-  }, docSettori);
-  ok('la pagina Operazioni dice cosa chiede ognuna e cosa ne arriva nel conto',
-    operazioniTab.voce && operazioniTab.piante.includes('che pianta') && operazioniTab.piante.includes('quello del vaso') &&
-    operazioniTab.taglio.includes('manodopera') && operazioniTab.concime.includes('un concime') && operazioniTab.tratt.includes('a corpo, 1') &&
-    operazioniTab.altre && operazioniTab.sezioni && !operazioniTab.grassetto, JSON.stringify(operazioniTab));
-  ok('e segna quello che non torna: unità diverse, stesso nome, quantità che non arrivano',
-    operazioniTab.cassette.includes('si conta in cassette, il listino è a n') && operazioniTab.cassette.includes('stesso nome di Piantumazione') &&
-    operazioniTab.terriccio.includes('si conta in sacchi, il listino è a m³') && operazioniTab.muta.includes('non chiede la quantità') &&
-    operazioniTab.orfana.includes('nel conto non arriva') && !operazioniTab.piante.includes('⚠') && !operazioniTab.concime.includes('⚠') &&
-    !operazioniTab.bordura.includes('il listino è a') && operazioniTab.daGuardare.includes('Cassette'), JSON.stringify(operazioniTab));
-  ok('un elenco mandato prima dice che non si sa cosa chiede, senza inventarlo', operazioniTab.vecchio);
+  });
   ok('nel conto resta l\'unità contata in giardino, col nome del lavoro e l\'avviso sul prezzo',
-    operazioniTab.conto === 'Piante:5:cassette:4:n:Cassette fiorite|Piante – Lauro:2:n:7::Piantumazione|Bordura:3:ml:9::Bordura – corten|Trattamento fitosanitario:1::80::' &&
-    operazioniTab.sotto.includes('contato in cassette, il listino è a n') && !operazioniTab.deciso.includes('contato in'),
-    operazioniTab.conto + ' / ' + operazioniTab.sotto);
+    contoUnita.conto === 'Piante:5:cassette:4:n:Cassette fiorite|Piante – Lauro:2:n:7::Piantumazione|Bordura:3:ml:9::Bordura – corten|Trattamento fitosanitario:1::80::' &&
+    contoUnita.sotto.includes('contato in cassette, il listino è a n') && !contoUnita.deciso.includes('contato in'),
+    contoUnita.conto + ' / ' + contoUnita.sotto);
 
   // ── IL VERDE IN UFFICIO ──
   // Le righe scritte a mano sul telefono non si raddoppiano quando il rapportino

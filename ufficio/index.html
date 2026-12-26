@@ -468,19 +468,6 @@ input.vuoto { background: #fffdf5; border-color: #ecdca8; }
   border-radius: var(--radius-sm); padding: 10px 13px; font-size: 0.86rem; margin-top: 12px;
 }
 .unita-diverse, .da-guardare { color: #8a6d1f; font-size: 0.82rem; font-weight: 600; }
-/* ── LE OPERAZIONI ──
-   Larga quanto la finestra: undici colonne nei 1100 px delle altre pagine si pestavano. */
-#contenuto:has(#pagina-operazioni.attiva) { max-width: 1500px; }
-#pagina-operazioni .scheda { overflow-x: auto; }
-#pagina-operazioni td { vertical-align: top; }
-#pagina-operazioni p.meta { margin-bottom: 12px; }
-#pagina-operazioni th, #pagina-operazioni td { padding-right: 16px; }
-#pagina-operazioni tr.gruppi th { border-bottom: none; color: var(--inchiostro); font-size: 0.8rem; padding-bottom: 4px; }
-#pagina-operazioni .arriva { border-left: 1px solid var(--border); padding-left: 16px; }
-#pagina-operazioni td.settore { font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; }
-#pagina-operazioni tr.primo-del-settore td { border-top: 2px solid var(--bordo-voce); }
-#pagina-operazioni .no { color: var(--text-light); }
-.indice-operazioni { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 #cartella-allarme:not(:empty) { margin-bottom: 14px; }
 .coppia-doppione { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px; }
 .scelta-doppione { display: flex; gap: 6px; align-items: baseline; cursor: pointer; font-size: 0.88rem; }
@@ -932,7 +919,6 @@ textarea.cosa-manca:focus { background: var(--white); border-style: solid; }
     </button>
     <button class="voce-barra" id="v-pagati" onclick="apriArchivio('fatturato')"><span>🗂️</span> Lavori chiusi</button>
     <button class="voce-barra" id="v-listino" onclick="vaiA('listino')"><span>🏷️</span> Listino</button>
-    <button class="voce-barra" id="v-operazioni" onclick="vaiA('operazioni')"><span>🧰</span> Operazioni</button>
     <button class="voce-barra" id="v-conferimenti" onclick="vaiA('conferimenti')"><span>⚖️</span> Conferimenti</button>
     <!-- Il tool dei settori è un'app sua, e si apre in una scheda sua: andandoci da qui
          l'ufficio si ricaricherebbe, e una cartella collegata va riaperta a ogni
@@ -956,7 +942,6 @@ textarea.cosa-manca:focus { background: var(--white); border-style: solid; }
     <div class="pagina" id="pagina-archivio"></div>
     <div class="pagina" id="pagina-archiviato"></div>
     <div class="pagina" id="pagina-listino"></div>
-    <div class="pagina" id="pagina-operazioni"></div>
     <div class="pagina" id="pagina-conferimenti"></div>
     <div class="pagina" id="pagina-impostazioni"></div>
   </main>
@@ -970,7 +955,7 @@ textarea.cosa-manca:focus { background: var(--white); border-style: solid; }
 <!-- Il numero è quello di CACHE in sw.js: senza, per dieci minuti dopo una pubblicazione il
      browser tiene il rapportino.js di prima sotto la pagina nuova, e l'elenco per il
      telefono è partito così, senza le sottocategorie. -->
-<script src="../rapportino.js?v=131"></script>
+<script src="../rapportino.js?v=132"></script>
 <script>
 // ── L'APP DELL'UFFICIO ──
 // Non ha un database suo in senso proprio: il suo archivio sono file nella
@@ -2786,7 +2771,6 @@ function disegna() {
   if (PAGINA === 'archivio') disegnaArchivio();
   if (PAGINA === 'archiviato') disegnaArchiviato();
   if (PAGINA === 'listino') disegnaListino();
-  if (PAGINA === 'operazioni') disegnaOperazioni();
   if (PAGINA === 'conferimenti') disegnaConferimenti();
   if (PAGINA === 'impostazioni') disegnaImpostazioni();
 }
@@ -2938,11 +2922,18 @@ function riassuntoRicontrolla() {
 // non si legge, e quello che non si legge tanto vale non scriverlo.
 const NOVITA = [
   {
+    versione: '2026-12-26a',
+    data: '2026-12-26',
+    titolo: 'La pagina Operazioni non c\'è più',
+    righe: [
+      'Dalla barra è uscita **🧰 Operazioni**: quella tabella serve sul telefono, dove le operazioni si cambiano, e va lì. I prezzi restano in **Listino**.',
+    ],
+  },
+  {
     versione: '2026-12-25a',
     data: '2026-12-25',
-    titolo: 'Le operazioni in una tabella',
+    titolo: 'Nel conto, quello che si è segnato in giardino',
     righe: [
-      'Nella barra c\'è **🧰 Operazioni**: settore per settore, cosa chiede ogni operazione sul telefono e **cosa ne arriva nel conto**. In ocra quelle che non tornano. Sotto ci sono voci, prodotti e fasce del prato.',
       'Nel conto resta **l\'unità segnata in giardino**: cinque cassette arrivavano come cinque piante. Se il listino è a un\'altra unità la riga lo dice, e **il prezzo va controllato**.',
       'Sotto ogni riga del conto si legge **com\'era segnata in giardino**, quando il nome è diverso. Al cliente non va.',
     ],
@@ -3838,14 +3829,7 @@ function leggiSettoriTelefono(grezzo) {
     })),
     operazioni: (Array.isArray(doc.operazioni) ? doc.operazioni : []).filter(c => c && c.tipoID && c.nome).map(c => ({
       tipoID: String(c.tipoID), nome: String(c.nome), voceID: c.voceID || '', voce: c.voce || '', unita: c.unita || '',
-      // Cosa chiede in giardino. Un file di prima non lo dice, e resta non detto:
-      // «non chiede niente» sarebbe un'altra cosa.
-      ...(c.dettaglio ? { dettaglio: String(c.dettaglio), chiesta: c.chiesta || '', chiedeCosa: !!c.chiedeCosa } : {}),
     })),
-    // Gli altri archivi del telefono, per la pagina Operazioni; `null` = non mandati.
-    voci: Array.isArray(doc.voci) ? doc.voci.filter(v => v && v.voceID) : null,
-    prodotti: Array.isArray(doc.prodotti) ? doc.prodotti.filter(p => p && p.nome) : null,
-    fasce: Array.isArray(doc.fasce) ? doc.fasce.filter(f => f && f.fascia) : null,
   };
 }
 
@@ -9864,175 +9848,6 @@ function telefonoInScheda({ id, nome, citta, via, email, telefono }) {
   const uguale = cifreTelefono(c.telefono) ? cifreTelefono(c.telefono) === cifreTelefono(telefono)
     : c.telefono.trim() === telefono;
   return { cosa: uguale ? '' : 'diverso', cliente: c };
-}
-
-// ── LE OPERAZIONI ──
-// «Nei lavori fatti scrivo cassette e nel conto trovo piante»: cosa chiede
-// un'operazione si decide sul telefono, quanto vale qui, e da nessuna parte si
-// vedevano insieme. Questa pagina le mette in fila — settore, operazione, cosa chiede,
-// cosa arriva — e dice dove le due metà non si parlano. Si guarda e basta: le
-// operazioni restano del telefono, i prezzi del Listino.
-const CHIEDE_PRODOTTO = { concime: 'un concime', semente: 'una semente', fitofarmaco: 'un fitofarmaco' };
-
-// Cosa non torna fra quello che si segna e quello che arriva, a parole.
-function daGuardareOperazione(t) {
-  if (!t.dettaglio) return [];
-  const note = [];
-  const voce = t.voceID ? voceInListino(t.voceID) : null;
-  const delTelefono = t.voceID ? ((SETTORI_TELEFONO && SETTORI_TELEFONO.voci) || []).find(v => v.voceID === t.voceID) : null;
-  const corpoTelefono = !!(delTelefono && delTelefono.aCorpo);
-  const quantita = t.dettaglio !== 'niente';
-  if (!t.voceID) {
-    if (quantita) note.push('quantità segnata ma nessuna voce: nel conto non arriva');
-    return note;
-  }
-  if (!quantita && !corpoTelefono) note.push('ha una voce ma non chiede la quantità: nel conto non arriva');
-  if (!voce) note.push('la voce non è in Listino: arriva senza prezzo');
-  if (voce && delTelefono && voce.aCorpo !== corpoTelefono) {
-    note.push(voce.aCorpo ? 'in Listino è a corpo, sul telefono a misura' : 'sul telefono è a corpo, in Listino a misura: arriva sempre 1');
-  }
-  if (quantita && voce && !voce.aCorpo && !corpoTelefono && voce.unita && t.chiesta && !stessaUnita(voce.unita, t.chiesta)) {
-    note.push('si conta in ' + t.chiesta + ', il listino è a ' + voce.unita);
-  }
-  // Un prodotto o una pianta distinguono da sé due operazioni con la stessa voce.
-  const distinta = x => CHIEDE_PRODOTTO[x.dettaglio] || x.tipoID === 'piantumazione';
-  if (!distinta(t)) {
-    const altre = operazioniConosciute().filter(x => x.tipoID !== t.tipoID && x.voceID === t.voceID).map(x => x.nome);
-    if (altre.length) note.push('nel conto ha lo stesso nome di ' + altre.join(', '));
-  }
-  return note;
-}
-
-function rigaOperazione(t, settore, quante, stampo) {
-  const si = x => x ? perValore(x) : '<span class="no">—</span>';
-  const noto = !!t.dettaglio;
-  const nonSo = '<span class="no">?</span>';
-  const pianta = t.tipoID === 'piantumazione';
-  const quantita = noto && t.dettaglio !== 'niente';
-  const voce = t.voceID ? voceInListino(t.voceID) : null;
-  const corpo = !!(voce && voce.aCorpo);
-  const prezzo = voce && prezzoValido(voce.prezzo) ? formattaEuro(voce.prezzo) : '';
-  const nome = (voce && voce.voce) || t.voce;
-  const note = daGuardareOperazione(t);
-  const arriva = !t.voceID ? '<td class="arriva" colspan="3"><span class="no">Niente riga: è manodopera, sta nelle ore</span>'
-    : '<td class="arriva"><strong>' + perValore(nome) + '</strong>' + (pianta ? ' – nome della pianta' : '') +
-      (CHIEDE_PRODOTTO[t.dettaglio] ? '<div class="meta">il nome del prodotto si legge solo in ufficio</div>' : '') +
-      (t.chiedeCosa && !pianta ? '<div class="meta">il «cosa» si legge solo in ufficio</div>' : '');
-  return '<tr' + (stampo ? ' class="primo-del-settore"' : '') + ' data-tipo="' + perValore(t.tipoID) + '">' +
-    (stampo ? '<td class="settore" rowspan="' + quante + '">' + perValore(settore) + '</td>' : '') +
-    '<td><strong>' + perValore(t.nome) + '</strong></td>' +
-    '<td>' + (noto ? si(CHIEDE_PRODOTTO[t.dettaglio] || '') : nonSo) + '</td>' +
-    '<td>' + (pianta ? 'che pianta' : noto ? si(t.chiedeCosa ? 'cosa' : '') : nonSo) + '</td>' +
-    '<td>' + (noto ? si(quantita ? (t.chiesta || 'senza unità') : '') : nonSo) + '</td>' +
-    '<td>' + si(pianta ? 'di una, dal vaso' : '') + '</td>' +
-    arriva + note.map(n => '<div class="da-guardare">⚠ ' + perValore(n) + '</div>').join('') + '</td>' +
-    (!t.voceID ? '' :
-      '<td>' + (corpo ? 'a corpo, 1' : perValore((quantita && t.chiesta) || (voce && voce.unita) || t.unita || '—')) + '</td>' +
-      '<td>' + (pianta ? 'quello del vaso' + (prezzo ? '<div class="meta">se manca, ' + prezzo + '</div>' : '')
-        : (CHIEDE_PRODOTTO[t.dettaglio] ? 'del prodotto<div class="meta">se manca, ' + (prezzo || 'da scrivere') + '</div>'
-          : prezzo || '<span class="no">da scrivere</span>')) + '</td>') +
-  '</tr>';
-}
-
-function disegnaOperazioni() {
-  const c = document.getElementById('pagina-operazioni');
-  if (!CARTELLA) { c.innerHTML = schermataBenvenuto(); return; }
-  const tel = SETTORI_TELEFONO;
-  const operazioni = operazioniConosciute();
-  const perID = new Map(operazioni.map(t => [t.tipoID, t]));
-  const completo = !!(tel && tel.voci);
-  const daGuardare = operazioni.filter(t => daGuardareOperazione(t).length);
-
-  let html = '<p class="sottotitolo">Cosa chiede ogni operazione sul telefono, e cosa ne arriva nel conto. ' +
-    (tel ? 'Dal telefono, ' + formattaData(tel.esportato) + '. ' : '') +
-    'Le operazioni si cambiano sul telefono (Impostazioni › Archivi), i prezzi in Listino.</p>';
-  html += bloccoIlleggibili();
-  if (!completo) {
-    html += '<div class="avvertenza" style="margin-bottom:14px">' + (tel
-      ? 'Il telefono non ha ancora detto <strong>cosa chiede</strong> ogni operazione: dove c\'è «?» non si sa.'
-      : 'L\'elenco del telefono non è ancora arrivato: queste sono le operazioni di partenza.') +
-      ' Arriva da solo: sul telefono, Impostazioni › Cerca aggiornamenti, e poi l\'app aperta con la rete.</div>';
-  }
-  const ancore = [['op-tabella', 'Operazioni'], ['op-sempre', 'Quello che c\'è sempre']]
-    .concat(completo ? [['op-voci', 'Voci di conto'], ['op-prodotti', 'Prodotti'], ['op-fasce', 'Fasce del prato']] : []);
-  html += '<div class="indice-operazioni">' + ancore.map(([id, nome]) =>
-    '<button class="secondaria piccola" onclick="document.getElementById(\'' + id + '\').scrollIntoView({ behavior: \'smooth\' })">' + nome + '</button>').join('') + '</div>';
-
-  html += '<div class="scheda" id="op-tabella"><div class="riga-scheda"><span class="titolo-sezione">Operazioni</span>' +
-    (completo ? '<span class="' + (daGuardare.length ? 'da-guardare' : 'meta') + '" id="op-da-guardare">' + (daGuardare.length
-      ? '⚠ ' + daGuardare.length + ' da guardare: ' + daGuardare.map(t => perValore(t.nome)).join(', ')
-      : 'Tutte tornano: quello che si segna è quello che arriva') + '</span>' : '') + '</div>';
-  html += '<table class="elenco"><thead>' +
-    '<tr class="gruppi"><th colspan="2"></th><th colspan="4">In giardino chiede</th><th class="arriva" colspan="3">Nel conto arriva</th></tr>' +
-    '<tr><th>Settore</th><th>Operazione</th><th>Prodotto</th><th>Descrizione</th><th>Quantità in</th><th>Prezzo</th>' +
-    '<th class="arriva">Voce</th><th>Unità</th><th>Prezzo</th></tr></thead><tbody>';
-  const messe = new Set();
-  settoriConosciuti().forEach(st => {
-    const sue = st.lavorazioni.map(l => perID.get(l.tipoID) || l);
-    sue.forEach(t => messe.add(t.tipoID));
-    const righe = sue.length + (st.libero ? 1 : 0);
-    sue.forEach((t, i) => { html += rigaOperazione(t, st.nome, righe, i === 0); });
-    if (st.libero) {
-      html += '<tr' + (sue.length ? '' : ' class="primo-del-settore"') + '>' +
-        (sue.length ? '' : '<td class="settore">' + perValore(st.nome) + '</td>') +
-        '<td><strong>Pezzi e righe a mano</strong></td><td>un pezzo del catalogo</td><td>o cosa, a mano</td>' +
-        '<td>quella del pezzo, o scelta</td><td><span class="no">—</span></td>' +
-        '<td class="arriva"><strong>Il nome del pezzo</strong>, o quello scritto</td><td>la stessa</td>' +
-        '<td>del pezzo, già ricaricato<div class="meta">a mano: da scrivere</div></td></tr>';
-    }
-  });
-  const altre = operazioni.filter(t => !messe.has(t.tipoID));
-  altre.forEach((t, i) => { html += rigaOperazione(t, 'Altre', altre.length, i === 0); });
-  html += '</tbody></table></div>';
-
-  // Quello che nel conto c'è senza nascere da un'operazione.
-  const prezzoDi = id => { const v = voceInListino(id); return v && prezzoValido(v.prezzo) ? formattaEuro(v.prezzo) : '<span class="no">da scrivere</span>'; };
-  html += '<div class="scheda" id="op-sempre"><div class="titolo-sezione">Quello che c\'è sempre</div>' +
-    '<table class="elenco"><thead><tr><th>In giardino</th><th>Nel conto arriva</th><th>Unità</th><th>Prezzo</th></tr></thead><tbody>' +
-    '<tr><td>Le ore: orario per persone</td><td><strong>Manodopera</strong></td><td>h</td><td>' + prezzoDi(VOCE_MANODOPERA) + '</td></tr>' +
-    '<tr><td>Niente, si aggiunge da solo</td><td><strong>Trasferimento</strong></td><td>1</td><td>' + prezzoDi('trasferimento') + '</td></tr>' +
-    '<tr><td>«+ Altro», col nome di una voce</td><td><strong>Quella voce</strong></td><td>della voce</td><td>di listino</td></tr>' +
-    '<tr><td>«+ Altro», scritto a mano</td><td><strong>Quello che si è scritto</strong></td><td>scelta sul telefono</td><td><span class="no">da scrivere</span></td></tr>' +
-    '</tbody></table></div>';
-
-  if (completo) {
-    html += '<div class="scheda" id="op-voci"><div class="titolo-sezione">Voci di conto</div>' +
-      '<table class="elenco"><thead><tr><th>Sul telefono</th><th>Unità</th><th>In Listino</th><th>Unità</th><th>Prezzo</th><th>Ci arrivano</th></tr></thead><tbody>' +
-      tel.voci.map(v => {
-        const l = voceInListino(v.voceID);
-        const da = operazioni.filter(t => t.voceID === v.voceID).map(t => t.nome);
-        const diversa = l && !l.aCorpo && !v.aCorpo && l.unita && v.unita && !stessaUnita(l.unita, v.unita);
-        return '<tr><td><strong>' + perValore(v.voce) + '</strong></td><td>' + (v.aCorpo ? 'a corpo' : perValore(v.unita || '—')) + '</td>' +
-          (l ? '<td>' + perValore(l.voce) + '</td><td>' + (l.aCorpo ? 'a corpo' : perValore(l.unita || '—')) +
-              (diversa ? '<div class="da-guardare">⚠ unità diverse</div>' : '') + '</td><td>' + prezzoDi(v.voceID) + '</td>'
-            : '<td colspan="3"><span class="da-guardare">⚠ non è in Listino</span></td>') +
-          '<td class="meta">' + perValore(da.join(', ') || (v.voceID === VOCE_MANODOPERA ? 'le ore' : v.voceID === 'trasferimento' ? 'sempre' : 'solo da «+ Altro»')) + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
-
-    const generi = { concime: 'Concimi', semente: 'Sementi', fitofarmaco: 'Fitofarmaci' };
-    html += '<div class="scheda" id="op-prodotti"><div class="titolo-sezione">Prodotti</div>' +
-      '<p class="meta">Nel conto del cliente si legge la voce, «Concime»; il nome del prodotto resta in ufficio.</p>' +
-      '<table class="elenco"><thead><tr><th>Genere</th><th>Prodotto</th><th>Azoto e potassio</th><th>Prezzo</th></tr></thead><tbody>' +
-      Object.keys(generi).map(g => {
-        const suoi = tel.prodotti.filter(p => p.genere === g);
-        if (!suoi.length) return '<tr class="primo-del-settore"><td class="settore">' + generi[g] + '</td><td colspan="3"><span class="no">nessuno sul telefono</span></td></tr>';
-        return suoi.map((p, i) => {
-          const l = prodottoInListino(p.id);
-          return '<tr' + (i ? '' : ' class="primo-del-settore"') + '>' + (i ? '' : '<td class="settore" rowspan="' + suoi.length + '">' + generi[g] + '</td>') +
-            '<td><strong>' + perValore(p.nome) + '</strong></td><td>' + (g === 'concime'
-              ? 'N ' + perValore(formattaQuantita(p.azoto || 0)) + '% · K ' + perValore(formattaQuantita(p.potassio || 0)) + '%' : '<span class="no">—</span>') + '</td>' +
-            '<td>' + (l && prezzoValido(l.prezzo) ? formattaEuro(l.prezzo) + (l.aCorpo ? ' a corpo' : '') : '<span class="no">quello della voce</span>') + '</td></tr>';
-        }).join('');
-      }).join('') + '</tbody></table></div>';
-
-    html += '<div class="scheda" id="op-fasce"><div class="titolo-sezione">Fasce del prato</div>' +
-      '<p class="meta">Quanto azoto e potassio vuole un prato in un anno: servono alle barre sulla scheda del cliente, sul telefono. Nel conto non arrivano.</p>' +
-      '<table class="elenco"><thead><tr><th>Fascia</th><th>Descrizione</th><th>Azoto g/m²</th><th>Potassio g/m²</th></tr></thead><tbody>' +
-      tel.fasce.map(f => '<tr><td><strong>' + perValore(f.fascia) + '</strong></td><td>' + perValore(f.descrizione || '—') + '</td><td>' +
-        perValore(formattaQuantita(f.azoto) || '—') + '</td><td>' + perValore(formattaQuantita(f.potassio) || '—') + '</td></tr>').join('') +
-      '</tbody></table></div>';
-  }
-  c.innerHTML = html;
 }
 
 // ── LISTINO ──
