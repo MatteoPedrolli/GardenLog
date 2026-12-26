@@ -209,7 +209,7 @@ il tipo, non l'utente.
 **Le lavorazioni stanno per settore.** Con trenta tipi un elenco solo da scorrere
 col pollice non reggeva, e a voce si dice «sul prato ho fatto…». I settori — Prato,
 Aiuole, Potature, Siepe, Irrigazione, Piantumazione, Trattamenti — sono un archivio
-(`DB.settori`, Archivi › Settori della visita): ognuno elenca i `TipoID` che
+(`DB.settori`, Impostazioni › Operazioni e voci del conto): ognuno elenca i `TipoID` che
 contiene, e le lavorazioni le raggruppa chi lavora, non chi programma. Sono
 arrivati con `DEFAULT_ARRIVATI_DOPO`, come i tipi nuovi che si portavano dietro
 (asporto terriccio, terra vegetale, livellamento, bordura, potatura alberature):
@@ -218,7 +218,7 @@ nessuna versione alzata.
 **Ogni settore è una tessera col suo disegno**, un settore aperto alla volta, e la tessera
 dice quanti lavori ne arrivano. **Il colore sta solo nel disegno** (`DISEGNI`,
 `disegnoSettore()`), chiesto così: coi pulsanti colorati erano otto macchie, e l'ocra di
-«manca qualcosa» si perdeva. Un settore creato in Archivi parte neutro finché non se ne
+«manca qualcosa» si perdeva. Un settore creato in Impostazioni parte neutro finché non se ne
 sceglie il disegno (`Disegno`, arrivato senza alzare versioni). I tracciati sono di Lucide,
 dentro il file: nessuna libreria.
 
@@ -561,15 +561,42 @@ col verde che cambia — e si segna **«Visto»** (`revisioneVista` sul file d'a
 dell'ufficio). Quella di un conto **già mandato** si apre, chiedendolo: le quantità cambiano
 sul conto che il cliente ha in mano, e va rimandato.
 
-## Le operazioni in tabella
+## Impostazioni sul telefono: le operazioni in tabella
 
-Cosa chiede ogni operazione in giardino e cosa ne arriva nel conto, sulla stessa riga. Per un
-giorno è stata una pagina dell'ufficio («🧰 Operazioni»), ed era il posto sbagliato: le operazioni
-si cambiano sul telefono, ed è lì che la tabella serve. **Va in Impostazioni sul telefono**, al
-posto degli elenchi di operazioni e settori, dopo che chi la usa ha provato il disegno.
+Era un elenco dopo l'altro, tutti aperti. Adesso **«Cerca aggiornamenti» sta in cima**, un bottone
+verde senza scheda, e il resto è chiuso nel suo titolo (`<details class="imp">`, una aperta alla
+volta): Operazioni e voci del conto, Prodotti, Fasce, File da esportare, e **in fondo chiavi e
+backup**, che si toccano una volta l'anno. I dati messi da parte restano fuori dalle schede, a
+vista: sono l'unica copia. L'avviso del backup in home apre la sua scheda.
 
-Il telefono manda ancora in `settori-dal-telefono.json` `dettaglio`, `chiesta` e `chiedeCosa` di
-ogni operazione, e `voci`, `prodotti`, `fasce`: li leggeva quella pagina, adesso nessuno.
+**La tabella** (`renderTabellaOperazioni()`): per ogni settore, operazione, cosa chiede in giardino,
+cosa ne arriva nel conto (`arrivaNelConto()`, con le regole di `righeAutomatiche()`). È in ocra
+quello che non torna: una quantità che nel conto non arriva, un'unità diversa da quella della voce.
+Per un giorno è stata una pagina dell'ufficio, ed era il posto sbagliato: le operazioni si cambiano
+sul telefono.
+
+**L'operazione e la sua voce si scrivono insieme** (`openOperazioneArchivio()`). Erano due archivi:
+per una «Cassette» si creava la voce in uno e si tornava a completare l'altro. Nel conto arriva
+niente (è nelle ore), **una voce sua**, che nasce col nome e l'unità dell'operazione, o **una che
+c'è già**, e lì è scritto chi altro la usa. «Sua» non è un campo: è una voce che usa solo lei.
+Chiedendo una quantità la voce sua si propone da sé, o la quantità non arriverebbe.
+
+- **Una voce rimasta senza operazione se ne va** (`togliVoceRimastaSola()`), tranne manodopera e
+  trasferimento, quelle che il codice cerca per identificativo (le piante, il verde della
+  discarica) e quelle già scritte in una visita o in un rilievo.
+- **Due voci con lo stesso nome no**: in ufficio sarebbero due prezzi. Una che c'è già e non è di
+  nessuna operazione si prende.
+- Quelle che non nascono da un'operazione — manodopera, trasferimento, un noleggio — stanno in
+  fondo, in **«Voci senza operazione»**.
+- Un'operazione nuova nel settore Prato conta per il prato (`Prato`), se non lo si toglie: un
+  concime che non entra nell'azoto non se ne accorgerebbe nessuno.
+
+**Un settore con una sola operazione è quella operazione** (`operazioneUnica()`): Piantumazione,
+Trattamenti. Era doppio: si apriva «Piantumazione» per trovarci «Piantumazione». Nella visita la
+tessera la segna subito e, se c'è da scrivere, porta alla sua riga (`toccaTessera()`); toccata
+ancora la toglie se è vuota. In tabella apre l'operazione, e il settore si cambia da lì; nel rilievo
+arriva già spuntata. Mettendoci una seconda operazione torna un settore come gli altri. «Altre» no:
+il nome non direbbe cosa si segna.
 
 ## Due app, un documento
 
@@ -803,9 +830,9 @@ visita: Aiuole, 18 m², telo, ala, piantumazione. Nel documento è il genere `in
 dicono all'ufficio cosa c'è da fare. Gli altri generi restano: una **voce** a misura
 (il verde da smaltire), la **manodopera** (solo ore, con un nome), una **libera**
 scritta a mano — ed è quella che apre un settore `Libero`, l'irrigazione. Ogni settore
-sa come si misura dal suo campo **Unità** in Archivi — la siepe a metri, prato e aiuole
+sa come si misura dal suo campo **Unità** in Impostazioni — la siepe a metri, prato e aiuole
 a m², vuoto per le potature, che si stimano in ore (`misuraSettore()`; i settori nati
-prima del campo valgono quelli di sempre, e il modulo di Archivi li mostra così, o
+prima del campo valgono quelli di sempre, e il modulo di Impostazioni li mostra così, o
 salvarli li farebbe «solo ore»). Spuntata la piantumazione, chiede
 **piante e stile** (`stile`): «perenni da sole, stile naturale, toni bianchi», «lauro,
 fitta, alta 1,8 m». **Quali piante e quante le decide l'ufficio**, anche per la siepe:
@@ -833,7 +860,7 @@ non mostrano né misura né ore (`lavorazioneACorpo()`), sul telefono come
 nell'ufficio. In ufficio a corpo lo decide il listino (`voceACorpo()`), come per i
 rapportini: la riga o il componente valgono 1.
 
-**I settori si definiscono sul telefono** (Archivi › Settori della visita): li decide
+**I settori si definiscono sul telefono** (Impostazioni › Operazioni e voci del conto): li decide
 chi lavora. L'ufficio non ne ha un elenco suo: il telefono li manda in
 `settori-dal-telefono.json`, nella cartella, e l'ufficio **lo legge a ogni rilettura**
 (`settoriConosciuti()`) invece di importarlo — lì non si modificano, e una copia
@@ -893,7 +920,7 @@ degli irrigatori. I rilievi mandati prima portano ancora `lavoro`, e
 `leggiRilievo()` li legge così: prato in rotoli e irrigazione aspettavano il
 disegno. Nessuna versione alzata.
 
-**Le lavorazioni di un settore le decide chi lavora**, da Archivi, non una lista
+**Le lavorazioni di un settore le decide chi lavora**, da Impostazioni, non una lista
 scritta da chi programma. Una lavorazione senza voce è manodopera, ed è già nelle ore.
 
 Le note sono quello che si vede **solo stando lì** — accesso, dove resta il

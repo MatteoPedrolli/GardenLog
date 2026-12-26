@@ -87,13 +87,22 @@ try {
       navTo('dati'); return !fuori; }));
   ok('dalla sua voce nella barra in basso, che resta accesa',
     await page.evaluate(() => document.getElementById('nav-dati').classList.contains('active')));
-  await page.click('#archivi-list .card:has(.card-title:text-is("Concimi")) button.btn');
+  ok('le schede di Impostazioni sono chiuse, con «Cerca aggiornamenti» in cima e chiavi e backup in fondo',
+    await page.evaluate(() => { const b = document.getElementById('btn-cerca-aggiornamenti'), schede = [...document.querySelectorAll('#page-dati .imp')];
+      return !b.closest('.imp') && b === document.querySelector('#page-dati button') && schede.every(d => !d.open) &&
+        schede.map(d => d.id.slice(4)).join() === 'operazioni,prodotti,fasce,file,ufficio,backup'; }));
+  await page.click('#imp-ufficio summary');
+  await page.click('#imp-prodotti summary');
+  ok('e se ne apre una alla volta', await page.evaluate(async () => { await new Promise(r => setTimeout(r, 50));
+    return [...document.querySelectorAll('.imp[open]')].map(d => d.id).join(); }) === 'imp-prodotti');
+  await page.click('[data-aggiungi=concimi]');
   await page.fill('#f-arch-Concime', 'Nitrophoska');
   await page.fill('#f-arch-N_percento', '12');
   await page.fill('#f-arch-K_percento', '12');
   await page.click('#overlay-archivio .btn-primary');
   await page.waitForTimeout(200);
-  ok('concime aggiunto in archivio', await page.evaluate(() => DB.concimi.length) === 1);
+  ok('concime aggiunto in archivio, e si legge nella tabella', await page.evaluate(() => DB.concimi.length === 1 &&
+    /Nitrophoska/.test(document.getElementById('tabella-prodotti').textContent)));
 
   // ── visita: fasce orarie e checklist ──
   await page.click('#nav-home');
@@ -799,7 +808,8 @@ try {
   ok('e gli insiemi non ci sono più, né fra i valori di partenza né da creare',
     await page.evaluate(() => !DEFAULT_ARRIVATI_DOPO.tipiOperazione.includes('siepe-nuova') &&
       !TIPI_DEFAULT.some(t => t.dettaglio === 'insieme') &&
-      !ARCHIVI.tipiOperazione.campi.find(c => c.k === 'dettaglio').opzioni.some(o => o.v === 'insieme')));
+      (() => { openOperazioneArchivio(''); const si = !!document.querySelector('[data-k=dettaglio-insieme]');
+        closeDrawer('overlay-archivio'); return !si; })()));
   await page.selectOption('#f-ril-voce', 'settore:siepe');
   await page.waitForTimeout(150);
   const spunteSiepe = await page.evaluate(() =>
@@ -958,12 +968,9 @@ try {
   // I settori si definiscono qui, e l'ufficio li legge da un file: le lavorazioni
   // devono viaggiare con nome e voce, perché lì non c'è un archivio dei tipi.
   const docSettori = await page.evaluate(() => settoriPerUfficio());
-  ok('e cosa chiede ogni operazione, le voci, i prodotti e le fasce',
-    docSettori.operazioni.some(o => o.tipoID === 'piantumazione' && o.chiesta === 'n' && o.dettaglio === 'quantita') &&
-    docSettori.operazioni.some(o => o.tipoID === 'bordura' && o.chiedeCosa) &&
-    docSettori.voci.some(v => v.voceID === 'trattamento' && v.aCorpo) &&
-    docSettori.prodotti.some(p => p.genere === 'concime') && docSettori.fasce.length > 0,
-    JSON.stringify(docSettori.operazioni[0]));
+  ok('nel file per l\'ufficio solo quello che l\'ufficio legge',
+    Object.keys(docSettori).join() === 'tipo,versione,esportato,settori,operazioni' &&
+    Object.keys(docSettori.operazioni[0]).join() === 'tipoID,nome,voceID,voce,unita', JSON.stringify(docSettori.operazioni[0]));
 
   // Le piante: tre caselle col loro nome sopra, e la stessa unità sulla riga, nel
   // riepilogo e nello storico. Con «cassette» in Archivi la riga diceva «n», e un
@@ -986,15 +993,10 @@ try {
     r.unita = [...document.querySelectorAll('#lavori-fatti .casella .unita, #lavori-fatti .lavoro-testa > .unita')].map(x => x.textContent).join();
     r.riepilogo = [...document.querySelectorAll('#conto-riepilogo .riepilogo-voce')].map(x => x.textContent.replace(/\s+/g, ' ').trim()).join(' | ');
     r.storico = etichetteOperazioni(pendingOperazioni).replace(/<[^>]+>/g, '');
-    r.impronta = improntaSettori(settoriPerUfficio());
     t.Unita = 'n';
-    r.cambia = improntaSettori(settoriPerUfficio()) !== r.impronta;
+    const impronta = improntaSettori(settoriPerUfficio());
     DB.tipiOperazione.pop();
-    // Anche un prodotto nuovo, che nelle operazioni non si vede.
-    const prima = improntaSettori(settoriPerUfficio());
-    DB.concimi.push({ ConcimeID: 'prova-impronta', Concime: 'Prova' });
-    r.cambia = r.cambia && improntaSettori(settoriPerUfficio()) !== prima;
-    DB.concimi.pop();
+    r.cambia = improntaSettori(settoriPerUfficio()) !== impronta;
     closeDrawer('overlay-visita');
     return r;
   });
@@ -2321,6 +2323,165 @@ try {
   });
   ok('un settore nuovo si crea da Archivi con la sua unità, e il rilievo lo trova',
     settoreNuovo === 'm²|piantumazione,telo-pacciamante', String(settoreNuovo));
+
+  // ── LA TABELLA DELLE OPERAZIONI ──
+  // Operazione e voce del conto si scrivono insieme: erano due archivi, e per una
+  // «Cassette» si creava la voce in uno e si tornava a completare l'altro.
+  const tab = await page.evaluate(async () => {
+    const r = {};
+    const copia = JSON.stringify([DB.tipiOperazione, DB.voci, DB.settori, DB.visite, DB.rilievi]);
+    const confermaVera = window.confirm;
+    window.confirm = () => true;
+    navTo('dati');
+    document.getElementById('imp-operazioni').open = true;
+    const lista = document.getElementById('tabella-operazioni');
+    const riga = nome => [...lista.querySelectorAll('tbody tr')].find(t => t.querySelector('button').textContent === nome);
+    const celle = nome => riga(nome) && [...riga(nome).cells].map(c => c.innerText.replace(/\s+/g, ' ').trim()).join('/');
+    const tocca = (k, v = '') => document.querySelector(`#archivio-campi [data-k="${k}-${v}"]`).click();
+    const scrivi = (k, v) => { const e = document.getElementById('f-op-' + k); e.value = v; e.dispatchEvent(new Event('input')); };
+    const giro = () => document.getElementById('op-giro').innerText.replace(/\s+/g, ' ');
+    const aperto = () => document.getElementById('overlay-archivio').classList.contains('open');
+    const avviso = () => document.getElementById('toast').textContent;
+    const voci = () => DB.voci.length;
+
+    // Aprire e salvare senza toccare niente non deve cambiare niente, per nessuna.
+    const come = () => JSON.stringify([DB.tipiOperazione.map(t => [t.TipoID, t.Nome, t.dettaglio, t.Unita || '', t.VoceID || '', isSi(t.Prato), isSi(t.Siepe), isSi(t.ChiedeCosa), String(t.Ordine || '')]),
+      DB.voci.map(v => [v.VoceID, v.Nome, v.Unita || '', isSi(v.ACorpo), v.Ordine]), DB.settori.map(s => s.Tipi)]);
+    const prima = come();
+    for (const t of [...DB.tipiOperazione]) { openOperazioneArchivio(t.TipoID); await salvaOperazioneArchivio(); if (aperto()) r.ferma = t.TipoID; }
+    r.uguali = come() === prima;
+
+    // Un settore con una sola operazione la apre subito; gli altri si aprono nella tabella.
+    lista.querySelector('.imp-settore[data-id=piantumazione]').click();
+    r.diretta = aperto() && document.getElementById('f-op-nome').value === 'Piantumazione' &&
+      /Modifica il settore Piantumazione/.test(document.getElementById('archivio-campi').textContent);
+    closeDrawer('overlay-archivio');
+    lista.querySelector('.imp-settore[data-id=aiuole]').click();
+    r.righe = [celle('Pacciamatura'), celle('Diserbo totale')].join(' | ');
+
+    // Una nuova, con la sua voce che nasce insieme.
+    lista.querySelector('.imp-piede .btn').click();
+    scrivi('nome', 'Cassette');
+    tocca('dettaglio', 'quantita');
+    r.senzaUnita = (await salvaOperazioneArchivio(), aperto() && avviso());
+    scrivi('unita', 'cassette');
+    r.giro = giro();
+    await salvaOperazioneArchivio();
+    const t = DB.tipiOperazione.find(x => x.Nome === 'Cassette');
+    r.nata = celle('Cassette');
+    r.conto = righeAutomatiche([], [{ OperazioneID: 'x', TipoID: t.TipoID, Quantita: '5', Unita: 'cassette' }]).filter(x => x.Chiave === 'x').map(x => x.Quantita + ' ' + x.Unita + ' ' + x.Voce).join();
+    // In una voce che c'è già: la sua, rimasta sola, se ne va; e la differenza si vede.
+    const conSua = voci();
+    riga('Cassette').click();
+    tocca('modo', 'altra');
+    r.senzaVoce = (await salvaOperazioneArchivio(), aperto() && avviso());
+    const menu = document.getElementById('f-op-voceID');
+    r.menu = [...menu.options].map(o => o.value).filter(v => v === t.VoceID || v === 'manodopera').join();
+    menu.value = 'piante'; menu.dispatchEvent(new Event('change'));
+    r.anche = document.getElementById('op-insieme').textContent;
+    await salvaOperazioneArchivio();
+    r.spostata = celle('Cassette') + ' ' + (conSua - voci());
+    // Di nuovo con la sua, ma un nome già preso non passa.
+    riga('Cassette').click();
+    tocca('modo', 'sua');
+    scrivi('nomeVoce', 'piante');
+    r.doppia = (await salvaOperazioneArchivio(), aperto() && avviso());
+    scrivi('nomeVoce', 'Cassette fiorite');
+    tocca('corpo', '1');
+    await salvaOperazioneArchivio();
+    r.aCorpo = celle('Cassette');
+    // Una voce già scritta in una visita non si butta.
+    const suaVoce = DB.tipiOperazione.find(x => x.Nome === 'Cassette').VoceID;
+    DB.visite = [...DB.visite, { VisitaID: 'con-voce', Conto: [{ VoceID: suaVoce, Voce: 'Cassette fiorite', Quantita: 1 }] }];
+    riga('Cassette').click();
+    r.togli = document.getElementById('archivio-togli').textContent;
+    document.getElementById('archivio-togli').click();
+    await new Promise(k => setTimeout(k, 200));
+    r.eliminata = !celle('Cassette') && !aperto() && DB.voci.some(v => v.VoceID === suaVoce) &&
+      !DB.settori.some(s => String(s.Tipi).split(',').includes(t.TipoID));
+    DB.visite.pop();
+    togliVoceRimastaSola(suaVoce);
+    r.senzaVisita = !DB.voci.some(v => v.VoceID === suaVoce);
+    // Il verde della discarica si riconosce dalla voce: resta anche senza operazione.
+    DB.visite = []; DB.rilievi = [];   // o resterebbe perché è già in una visita
+    openOperazioneArchivio('scarico-verde');
+    tocca('modo', 'ore');
+    r.verde = /conferimento del verde/.test(document.getElementById('archivio-campi').textContent);
+    await salvaOperazioneArchivio();
+    r.verdeResta = DB.voci.some(v => v.VoceID === VOCE_VERDE);
+    cercaInTabella('fitofarm');
+    r.cerca = [...lista.querySelectorAll('tbody tr button')].map(b => b.textContent).join();
+    r.nonArriva = (cercaInTabella('scarico'), celle('Scarico verde'));
+    cercaInTabella('');
+    // Manodopera e trasferimento nascono da soli: non si eliminano.
+    openVoceArchivio('voci', 'manodopera');
+    r.manodopera = document.getElementById('archivio-togli').style.display;
+    closeDrawer('overlay-archivio');
+    // Un concime nuovo sul prato conta nell'azoto senza ricordarsene.
+    openOperazioneArchivio('', 'prato');
+    r.prato = tipoDalPannello(OP_APERTA).Prato;
+    tocca('settori', 'prato');
+    r.fuoriPrato = tipoDalPannello(OP_APERTA).Prato;
+    closeDrawer('overlay-archivio');
+    [DB.tipiOperazione, DB.voci, DB.settori, DB.visite, DB.rilievi] = JSON.parse(copia);
+    await salvaDB();
+    window.confirm = confermaVera;
+    navTo('home');
+    vaiAlBackup();
+    r.backup = document.getElementById('imp-backup').open && currentPage === 'dati';
+    return r;
+  });
+  ok('salvare un\'operazione senza toccarla non cambia niente, per nessuna', tab.uguali && !tab.ferma, tab.ferma);
+  ok('un settore con una sola operazione la apre subito, e il settore si cambia da lì', tab.diretta);
+  ok('nella tabella cosa chiede e cosa arriva', tab.righe === 'Pacciamatura/Quantità q/Pacciamatura q | Diserbo totale/Prodotto litri/Fitofarmaco litri', tab.righe);
+  ok('un\'operazione nuova nasce con la sua voce del conto', tab.nata === 'Cassette/Quantità cassette/Cassette cassette' &&
+    tab.conto === '5 cassette Cassette' && /arriva Cassette: 25 cassette/.test(tab.giro), JSON.stringify(tab));
+  ok('senza unità, senza voce o con un nome già preso si ferma e lo dice',
+    /unità/.test(tab.senzaUnita) && /quale voce/.test(tab.senzaVoce) && /c'è già/.test(tab.doppia), JSON.stringify(tab));
+  ok('spostata in una voce che c\'è già dice con chi la divide, e la sua sparisce',
+    /Piantumazione/.test(tab.anche) && tab.spostata === 'Cassette/Quantità cassette/Piante cassette, non numero 1' && tab.menu === '', JSON.stringify(tab));
+  ok('la voce si rinomina e si mette a corpo da lì', tab.aCorpo === 'Cassette/Quantità cassette/Cassette fiorite a corpo', tab.aCorpo);
+  ok('eliminata, la voce se ne va con lei, ma non se sta già in una visita', tab.togli === 'Elimina operazione' && tab.eliminata && tab.senzaVisita);
+  ok('il verde della discarica avvisa e la sua voce resta', tab.verde && tab.verdeResta && tab.nonArriva.endsWith('/non arriva'), tab.nonArriva);
+  ok('si cerca anche col nome nel conto', tab.cerca === 'Diserbo selettivo,Diserbo totale', tab.cerca);
+  ok('manodopera e trasferimento non si eliminano', tab.manodopera === 'none');
+  ok('un\'operazione nuova nel prato conta per il prato', tab.prato === 'Sì' && tab.fuoriPrato === '');
+  ok('l\'avviso del backup in home porta alla sua scheda aperta', tab.backup);
+
+  // La tessera di un settore con una sola operazione la segna, senza aprirsi: si
+  // toccava «Piantumazione» per trovarci dentro «Piantumazione».
+  const tessera = await page.evaluate(() => {
+    const r = {};
+    openNuovaVisita();
+    const t = id => document.querySelector(`#settori-griglia [data-settore=${id}]`);
+    t('prato').click();
+    t('piantumazione').click();
+    r.segnata = pendingOperazioni.map(o => o.TipoID + '/' + o.Settore).join() + '/' + settoreAperto;
+    r.campo = document.activeElement.closest('.lavoro') ? 'riga' : '';
+    r.conta = t('piantumazione').querySelector('.settore-conta')?.textContent;
+    t('piantumazione').click();
+    r.tolta = pendingOperazioni.length;
+    t('piantumazione').click();
+    modificaOperazione(0, 'Descrizione', 'Lauro');
+    t('piantumazione').click();
+    r.scritta = pendingOperazioni.length;
+    t('aiuole').click();
+    r.altri = settoreAperto;
+    closeDrawer('overlay-visita');
+    apriRilievo();
+    scegliDaElencoRilievo('settore:trattamenti');
+    scegliDaElencoRilievo('settore:aiuole');
+    r.rilievo = lavorazioniRilievo.map(l => l.Componenti.length).join();
+    [1, 0].forEach(togliRigaRilievo);
+    closeDrawer('overlay-rilievo');
+    navTo('dati');
+    return r;
+  });
+  ok('la tessera di un settore con una sola operazione la segna e porta a scriverla',
+    tessera.segnata === 'piantumazione/piantumazione/' && tessera.campo === 'riga' && tessera.conta === '1', JSON.stringify(tessera));
+  ok('toccata di nuovo la toglie se è vuota, e la lascia se c\'è scritto qualcosa', tessera.tolta === 0 && tessera.scritta === 1);
+  ok('gli altri settori si aprono come prima, e nel rilievo quella sola è già spuntata',
+    tessera.altri === 'aiuole' && tessera.rilievo === '1,0', JSON.stringify(tessera));
 
   // ── rinumerare una fascia si porta dietro i clienti ──
   await page.click('#nav-dati');
